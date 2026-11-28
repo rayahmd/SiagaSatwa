@@ -1,0 +1,27 @@
+rules_version = '2';
+// Warga hanya bisa membaca laporannya sendiri. Laporan sekitar (dan koordinat presisi)
+// hanya untuk peran Petugas (custom claim role == "petugas").
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isPetugas() { return signedIn() && request.auth.token.role == "petugas"; }
+
+    match /reports/{id} {
+      allow create: if signedIn() && request.resource.data.reporterUid == request.auth.uid
+                    && request.resource.data.status == "RECEIVED";
+      allow read: if isPetugas() || (signedIn() && resource.data.reporterUid == request.auth.uid);
+      // Hanya petugas yang mengubah status / menurunkan level triase.
+      allow update: if isPetugas();
+      allow delete: if false;
+    }
+
+    match /sos_events/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow read: if isPetugas();
+    }
+
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+  }
+}

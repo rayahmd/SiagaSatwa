@@ -1,0 +1,4 @@
+# Salin menjadi local.properties (Android Studio biasanya membuat file ini otomatis).
+# sdk.dir=C\:\\Users\\<nama>\\AppData\\Local\\Android\\Sdk
+# Kunci Google Maps untuk peta petugas (opsional):
+MAPS_API_KEY=

@@ -1,0 +1,87 @@
+package id.siagasatwa.ui.splash
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import id.siagasatwa.core.data.local.UserPreferences
+import id.siagasatwa.core.model.UserRole
+import id.siagasatwa.core.ui.component.Animal
+import id.siagasatwa.core.ui.component.AnimalIllustration
+import id.siagasatwa.core.ui.component.PillButton
+import id.siagasatwa.core.ui.theme.ForestGreen
+import id.siagasatwa.ui.nav.Routes
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import javax.inject.Inject
+
+@HiltViewModel
+class SplashViewModel @Inject constructor(prefs: UserPreferences) : ViewModel() {
+    /** Tujuan setelah MULAI: onboarding pertama kali, lalu Beranda (warga) atau Inbox (petugas). */
+    val next = prefs.settings.map {
+        when {
+            !it.onboardingDone -> Routes.ONBOARDING
+            it.role == UserRole.PETUGAS -> Routes.INBOX
+            else -> Routes.HOME
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+}
+
+@Composable
+fun SplashScreen(onStart: (String) -> Unit, viewModel: SplashViewModel = hiltViewModel()) {
+    val next by viewModel.next.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize().background(ForestGreen)) {
+        Box(Modifier.size(220.dp).offset(x = 230.dp, y = (-20).dp).background(Color(0xFF2E7044), CircleShape))
+        Box(Modifier.size(260.dp).align(Alignment.BottomStart).offset(x = (-70).dp, y = (-60).dp).background(Color(0xFF2E7044), CircleShape))
+        AnimalIllustration(Animal.MONKEY, Modifier.statusBarsPadding().padding(start = 8.dp, top = 12.dp).size(140.dp, 115.dp))
+        AnimalIllustration(Animal.HORNBILL, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 28.dp).size(200.dp, 175.dp))
+        AnimalIllustration(Animal.ELEPHANT, Modifier.align(Alignment.BottomStart).offset(x = (-20).dp, y = (-150).dp).size(220.dp, 180.dp))
+        AnimalIllustration(Animal.SNAKE, Modifier.align(Alignment.BottomEnd).offset(y = (-160).dp).size(160.dp, 130.dp))
+
+        Column(
+            Modifier.align(Alignment.Center).padding(horizontal = 28.dp).offset(y = (-40).dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("CITIZEN SCIENCE", style = MaterialTheme.typography.labelLarge, color = Color(0xFFFBE1EA), letterSpacing = 2.4.sp)
+            Text("Siaga\nSatwa", style = MaterialTheme.typography.displaySmall, fontSize = 60.sp, lineHeight = 60.sp, color = Color.White, textAlign = TextAlign.Center)
+            Text(
+                "Lapor satwa liar di sekitarmu, lindungi warga dan hutan.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 280.dp),
+            )
+        }
+        PillButton(
+            text = "Mulai",
+            onClick = { next?.let(onStart) },
+            enabled = next != null,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 80.dp, vertical = 56.dp),
+        )
+    }
+}

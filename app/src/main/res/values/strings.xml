@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SiagaSatwa</string>
+    <string name="channel_status">Status laporan</string>
+    <string name="channel_alert">Peringatan satwa sekitar</string>
+</resources>

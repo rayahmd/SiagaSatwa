@@ -1,0 +1,111 @@
+package id.siagasatwa.feature.report.list
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import id.siagasatwa.core.data.repository.ReportRepository
+import id.siagasatwa.core.model.Report
+import id.siagasatwa.core.model.ReportStatus
+import id.siagasatwa.core.model.SyncState
+import id.siagasatwa.core.ui.component.AnimalIllustration
+import id.siagasatwa.core.ui.component.formatRelative
+import id.siagasatwa.core.ui.component.toAnimal
+import id.siagasatwa.core.ui.theme.ActionPink
+import id.siagasatwa.core.ui.theme.InkMuted
+import id.siagasatwa.core.ui.theme.SiagaTheme
+import id.siagasatwa.core.ui.theme.SurfaceMuted
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import javax.inject.Inject
+
+@HiltViewModel
+class MyReportsViewModel @Inject constructor(repository: ReportRepository) : ViewModel() {
+    val reports = repository.observeMine().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+}
+
+/** Laporan Saya: warga hanya melihat laporannya sendiri; laporan sekitar khusus petugas. */
+@Composable
+fun MyReportsScreen(onOpen: (String) -> Unit, viewModel: MyReportsViewModel = hiltViewModel()) {
+    val reports by viewModel.reports.collectAsStateWithLifecycle()
+    LazyColumn(
+        Modifier.fillMaxSize().background(Color.White).statusBarsPadding(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Column(Modifier.padding(bottom = 4.dp)) {
+                Text("Laporan Saya", style = MaterialTheme.typography.displaySmall)
+                Text("Hanya kamu dan petugas yang bisa melihat laporan ini", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().background(ActionPink, RoundedCornerShape(24.dp)).padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(reports.size.toString(), style = MaterialTheme.typography.displaySmall, color = Color.White)
+                Text("laporanmu sudah jadi data riset konservasi. Terima kasih!", style = MaterialTheme.typography.bodySmall, color = Color.White)
+            }
+        }
+        if (reports.isEmpty()) {
+            item { Text("Belum ada laporan. Tekan tombol + untuk melapor.", style = MaterialTheme.typography.bodyMedium, color = InkMuted) }
+        }
+        items(reports, key = { it.id }) { r -> ReportRow(r) { onOpen(r.id) } }
+    }
+}
+
+@Composable
+fun ReportRow(r: Report, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        val animal = r.animalGroup.toAnimal()
+        Box(Modifier.size(84.dp).background(if (r.status == ReportStatus.REJECTED) SurfaceMuted else animal.tint, RoundedCornerShape(22.dp)), contentAlignment = Alignment.BottomCenter) {
+            AnimalIllustration(animal, Modifier.size(76.dp, 62.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val (label, color) = statusLabel(r)
+            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = color)
+            Text(r.title, style = MaterialTheme.typography.titleSmall)
+            Text("${formatRelative(r.occurredAtMillis)} · ${r.displayCode}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        }
+    }
+}
+
+@Composable
+private fun statusLabel(r: Report): Pair<String, Color> = when {
+    r.syncState != SyncState.SYNCED && r.status == ReportStatus.SUBMITTED -> "Menunggu sinyal" to SiagaTheme.status.waspadaText
+    r.status == ReportStatus.RECEIVED -> "Menunggu verifikasi" to ActionPink
+    r.status == ReportStatus.REJECTED -> r.status.label to InkMuted
+    else -> r.status.label to SiagaTheme.status.observasiText
+}

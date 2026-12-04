@@ -9,6 +9,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import id.siagasatwa.R
 import id.siagasatwa.SiagaApp
+import id.siagasatwa.core.data.notify.PushTokens
 
 /**
  * F8: push notification perubahan status (dan nanti peringatan sekitar F14).
@@ -16,9 +17,7 @@ import id.siagasatwa.SiagaApp
  */
 class SiagaMessagingService : FirebaseMessagingService() {
 
-    override fun onNewToken(token: String) {
-        // TODO: simpan token ke Firestore users/{uid}.fcmToken agar Cloud Function bisa mengirim notifikasi.
-    }
+    override fun onNewToken(token: String) = PushTokens.save(token)
 
     override fun onMessageReceived(message: RemoteMessage) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&

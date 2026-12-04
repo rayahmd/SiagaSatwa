@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dibuat otomatis dari assets/svg/ill_hornbill.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp" android:height="133.33dp"
+    android:viewportWidth="240" android:viewportHeight="200">
+  <path android:pathData="M10 168Q120 150 232 162" android:fillColor="#00000000" android:strokeColor="#6B4B2A" android:strokeWidth="10" android:strokeLineCap="round"/>
+  <path android:pathData="M196 160C206 146 222 142 234 146C226 158 212 164 196 160Z" android:fillColor="#3E8A55"/>
+  <path android:pathData="M40 166C30 152 30 138 38 128C46 142 46 156 40 166Z" android:fillColor="#8CC084"/>
+  <path android:pathData="M62 126L24 182L46 186L84 134Z" android:fillColor="#1F1F1F"/>
+  <path android:pathData="M34 168L52 171L46 184L28 181Z" android:fillColor="#FFFFFF"/>
+  <path android:pathData="M56,110a40,48 0,1 0,80,0a40,48 0,1 0,-80,0Z" android:fillColor="#1F1F1F"/>
+  <path android:pathData="M78 92C104 80 124 104 122 130C108 150 82 146 70 132C66 116 68 102 78 92Z" android:fillColor="#333333"/>
+  <path android:pathData="M78 98C96 94 112 108 112 124" android:fillColor="#00000000" android:strokeColor="#454545" android:strokeWidth="3" android:strokeLineCap="round"/>
+  <path android:pathData="M120 138C112 152 98 158 84 156C100 150 110 144 120 138Z" android:fillColor="#FFFFFF"/>
+  <path android:pathData="M92 156v12M108 152v16" android:fillColor="#00000000" android:strokeColor="#3A3A3A" android:strokeWidth="5" android:strokeLineCap="round"/>
+  <path android:pathData="M98,60a26,26 0,1 0,52,0a26,26 0,1 0,-52,0Z" android:fillColor="#1F1F1F"/>
+  <path android:pathData="M127,56a7,7 0,1 0,14,0a7,7 0,1 0,-14,0Z" android:fillColor="#E8612C"/>
+  <path android:pathData="M130,56a4,4 0,1 0,8,0a4,4 0,1 0,-8,0Z" android:fillColor="#FFFFFF"/>
+  <path android:pathData="M132.8,56a2.2,2.2 0,1 0,4.4,0a2.2,2.2 0,1 0,-4.4,0Z" android:fillColor="#1F1F1F"/>
+  <path android:pathData="M144 58Q196 60 230 92Q192 82 146 76Z" android:fillColor="#F4C542"/>
+  <path android:pathData="M146 70Q190 76 222 86" android:fillColor="#00000000" android:strokeColor="#E0A92E" android:strokeWidth="2"/>
+  <path android:pathData="M140 48Q176 26 222 48Q200 42 172 44Q156 46 146 56Z" android:fillColor="#E8612C"/>
+  <path android:pathData="M150 50Q176 38 206 44" android:fillColor="#00000000" android:strokeColor="#F28A4E" android:strokeWidth="3" android:strokeLineCap="round"/>
+</vector>

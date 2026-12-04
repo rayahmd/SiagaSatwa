@@ -1,14 +1,17 @@
 package id.siagasatwa.core.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import id.siagasatwa.core.model.AnimalGroup
+import id.siagasatwa.core.model.Assignment
 import id.siagasatwa.core.model.DescriptionSource
 import id.siagasatwa.core.model.DistanceMethod
 import id.siagasatwa.core.model.EventType
 import id.siagasatwa.core.model.HeadingAccuracy
 import id.siagasatwa.core.model.Report
 import id.siagasatwa.core.model.ReportStatus
+import id.siagasatwa.core.model.ResponseTeam
 import id.siagasatwa.core.model.RiskLevel
 import id.siagasatwa.core.model.SpeciesCandidate
 import id.siagasatwa.core.model.SyncState
@@ -49,6 +52,17 @@ data class ReportEntity(
     val syncState: SyncState,
     val locationLabel: String,
     val updatedAt: Long = System.currentTimeMillis(),
+    // Versi 2: identitas pelapor, keputusan & penugasan petugas.
+    val reporterName: String? = null,
+    val reporterPhone: String? = null,
+    val rejectReason: String? = null,
+    val assignedTeam: ResponseTeam? = null,
+    /** Instruksi dipisah baris baru. */
+    val assignInstructions: String? = null,
+    val assignNote: String? = null,
+    @ColumnInfo(defaultValue = "0") val alertResidents: Boolean = false,
+    val assignedAt: Long? = null,
+    val assignedBy: String? = null,
 )
 
 fun ReportEntity.toModel() = Report(
@@ -56,6 +70,20 @@ fun ReportEntity.toModel() = Report(
     reporterLat, reporterLng, gpsAccuracyM, azimuthTrueDeg, headingAccuracy, pitchDeg, rollDeg, estimatedDistanceM,
     distanceMethod, animalLat, animalLng, uncertaintyM, mediaPaths, description, descriptionSource, userUrgency,
     riskLevel, riskReason, status, confirmationsCount, syncState, locationLabel,
+    reporterName = reporterName,
+    reporterPhone = reporterPhone,
+    rejectReason = rejectReason,
+    assignment = assignedTeam?.let { team ->
+        Assignment(
+            team = team,
+            instructions = assignInstructions?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
+            note = assignNote.orEmpty(),
+            alertResidents = alertResidents,
+            assignedAtMillis = assignedAt ?: updatedAt,
+            assignedBy = assignedBy,
+        )
+    },
+    updatedAtMillis = updatedAt,
 )
 
 fun Report.toEntity() = ReportEntity(
@@ -63,4 +91,14 @@ fun Report.toEntity() = ReportEntity(
     reporterLat, reporterLng, gpsAccuracyM, azimuthTrueDeg, headingAccuracy, pitchDeg, rollDeg, estimatedDistanceM,
     distanceMethod, animalLat, animalLng, uncertaintyM, mediaPaths, description, descriptionSource, userUrgency,
     riskLevel, riskReason, status, confirmationsCount, syncState, locationLabel,
+    updatedAt = updatedAtMillis,
+    reporterName = reporterName,
+    reporterPhone = reporterPhone,
+    rejectReason = rejectReason,
+    assignedTeam = assignment?.team,
+    assignInstructions = assignment?.instructions?.joinToString("\n"),
+    assignNote = assignment?.note,
+    alertResidents = assignment?.alertResidents ?: false,
+    assignedAt = assignment?.assignedAtMillis,
+    assignedBy = assignment?.assignedBy,
 )

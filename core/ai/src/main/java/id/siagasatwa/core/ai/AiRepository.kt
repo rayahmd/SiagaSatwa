@@ -5,7 +5,9 @@ import id.siagasatwa.core.model.RiskLevel
 import id.siagasatwa.core.model.SpeciesCandidate
 import id.siagasatwa.core.network.GatewayClient
 import id.siagasatwa.core.network.IdentifyRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -28,7 +30,7 @@ data class AiInput(
 )
 
 sealed interface AiOutcome {
-    /** Hasil AI-1 + AI-8. isDemo = true bila gateway belum diatur (data tiruan untuk demo). */
+    /** Hasil AI-1 + AI-8. isDemo = true bila Firebase/gateway belum dipasang (data tiruan untuk demo). */
     data class Success(val candidates: List<SpeciesCandidate>, val draft: String, val isDemo: Boolean) : AiOutcome
 
     /** Offline atau gagal: identifikasi ditunda, draf dari template field terstruktur. */
@@ -43,11 +45,19 @@ interface AiRepository {
 @Singleton
 class DefaultAiRepository @Inject constructor(
     private val gateway: GatewayClient,
+    private val gemini: VisionLlm,
 ) : AiRepository {
 
+    /**
+     * Urutan sumber AI:
+     * 1. Gemini lewat Firebase AI Logic (gratis, paket Spark) bila google-services.json terpasang.
+     * 2. Gateway Cloud Function (butuh paket Blaze) bila siaga.gatewayUrl diisi.
+     * 3. Data tiruan (Mode demo).
+     */
     override suspend fun identify(input: AiInput): AiOutcome = withContext(Dispatchers.IO) {
         val subject = input.group?.label?.lowercase() ?: "satwa"
         val fallback = templateDraft(input.count, subject, input.distanceM, input.cardinal)
+        if (gemini.isAvailable) return@withContext identifyWithGemini(input, fallback)
         val api = gateway.api
         if (api == null) {
             delay(1_200) // meniru latensi LLM supaya alur demo terasa nyata
@@ -89,6 +99,39 @@ class DefaultAiRepository @Inject constructor(
         }
     }
 
+    private suspend fun identifyWithGemini(input: AiInput, fallback: String): AiOutcome {
+        val jpeg = ImageCompressor.readBytes(File(input.photoPath))
+            ?: return AiOutcome.Deferred(fallback, "Foto tidak bisa dibaca")
+        val allowed = RegionSpecies.forRegion(input.regionId)
+        val prompt = GeminiPrompt.build(input, allowed)
+        var offline = false
+        // Jawaban tidak valid dicoba ulang sekali, lalu kembali ke form manual.
+        for (attempt in 0 until 2) {
+            try {
+                val raw = withTimeout(GEMINI_TIMEOUT_MS) { gemini.generate(jpeg, prompt, allowed) }
+                val parsed = GeminiPrompt.parse(raw, allowed)
+                if (parsed != null) {
+                    return AiOutcome.Success(parsed.candidates, parsed.draft.ifBlank { fallback }, isDemo = false)
+                }
+            } catch (e: AiQuotaException) {
+                return AiOutcome.Deferred(fallback, "Kuota AI gratis hari ini habis. Pilih spesies secara manual.")
+            } catch (e: TimeoutCancellationException) {
+                offline = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                offline = offline || e.isNetworkError()
+            }
+        }
+        return AiOutcome.Deferred(
+            fallback,
+            if (offline) "Tidak ada koneksi, pilih spesies secara manual" else "AI tidak yakin, pilih spesies secara manual",
+        )
+    }
+
+    private fun Throwable.isNetworkError(): Boolean =
+        generateSequence(this) { it.cause }.any { it is java.io.IOException }
+
     override fun templateDraft(count: Int, subject: String, distanceM: Double?, cardinal: String?): String {
         val who = if (count > 1) "$count $subject" else subject.replaceFirstChar { it.uppercase() }
         val where = if (distanceM != null && cardinal != null) {
@@ -98,6 +141,8 @@ class DefaultAiRepository @Inject constructor(
             .replaceFirstChar { it.uppercase() }
     }
 }
+
+private const val GEMINI_TIMEOUT_MS = 25_000L
 
 /** Kandidat tiruan per kelompok, dibatasi spesies yang ada di wilayah demo (Lampung). */
 internal object DemoCandidates {

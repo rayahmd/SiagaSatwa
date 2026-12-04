@@ -4,7 +4,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isPetugas() { return signedIn() && request.auth.token.role == "petugas"; }
+    // Petugas: custom claim (skrip set-petugas / Cloud Function) ATAU dokumen officers/{uid}
+    // yang dibuat admin di Firebase console (cara gratis tanpa laptop).
+    function isPetugas() {
+      return signedIn() && (request.auth.token.role == "petugas"
+        || exists(/databases/$(database)/documents/officers/$(request.auth.uid)));
+    }
 
     match /reports/{id} {
       allow create: if signedIn() && request.resource.data.reporterUid == request.auth.uid
@@ -16,12 +21,36 @@ service cloud.firestore {
     }
 
     match /sos_events/{id} {
-      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
-      allow read: if isPetugas();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.resolved == false;
+      allow read: if isPetugas() || (signedIn() && resource.data.uid == request.auth.uid);
+      // Petugas hanya boleh menandai SOS sudah ditangani.
+      allow update: if isPetugas()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["resolved"]);
+      allow delete: if false;
     }
 
+    // Peringatan warga dibuat petugas. Paket gratis: aplikasi warga membacanya berkala (UpdatesWorker).
+    // Paket Blaze: Cloud Function sendAlert juga meneruskannya ke topik FCM.
+    match /alerts/{id} {
+      allow create: if isPetugas() && request.resource.data.createdBy == request.auth.uid;
+      allow read: if signedIn();
+      allow update, delete: if false;
+    }
+
+    // Daftar petugas: hanya admin (console) yang menulis; akun hanya bisa membaca miliknya sendiri.
+    match /officers/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Profil milik sendiri. Kolom "role" hanya diubah server (claimOfficer).
     match /users/{uid} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && !("role" in request.resource.data);
+      allow update: if signedIn() && request.auth.uid == uid
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["role", "officerSince"]);
+      allow delete: if false;
     }
   }
 }

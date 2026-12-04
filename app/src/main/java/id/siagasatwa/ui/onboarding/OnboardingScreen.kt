@@ -38,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +51,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import id.siagasatwa.core.data.local.UserPreferences
 import id.siagasatwa.core.model.UserRole
+import id.siagasatwa.feature.account.OfficerCodePanel
 import id.siagasatwa.core.ui.component.PillButton
 import id.siagasatwa.core.ui.theme.ActionPink
 import id.siagasatwa.core.ui.theme.InkMuted
@@ -65,12 +67,17 @@ import id.siagasatwa.core.ui.theme.TintLime
 import id.siagasatwa.core.ui.theme.TintPeach
 import id.siagasatwa.core.ui.theme.TintPink
 import id.siagasatwa.core.ui.theme.TintSage
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(private val prefs: UserPreferences) : ViewModel() {
-    suspend fun finish(consent: Boolean, anonymous: Boolean, role: UserRole) = prefs.completeOnboarding(consent, anonymous, role)
+    /** Disimpan di viewModelScope (thread utama) lalu [onDone] dipanggil untuk navigasi. */
+    fun finish(consent: Boolean, anonymous: Boolean, role: UserRole, onDone: () -> Unit) {
+        viewModelScope.launch {
+            prefs.completeOnboarding(consent, anonymous, role)
+            onDone()
+        }
+    }
 }
 
 private data class Perm(val name: String, val why: String, val icon: ImageVector, val tint: Color, val permissions: List<String>)
@@ -78,7 +85,6 @@ private data class Perm(val name: String, val why: String, val icon: ImageVector
 /** Onboarding izin + persetujuan data sesuai UU No. 27/2022 (PDP). */
 @Composable
 fun OnboardingScreen(onCitizen: () -> Unit, onOfficer: () -> Unit, viewModel: OnboardingViewModel = hiltViewModel()) {
-    val scope = rememberCoroutineScope()
     val perms = remember {
         buildList {
             add(Perm("Lokasi", "Wajib. Mengunci titik laporan secara otomatis.", Icons.Rounded.Place, TintLime,
@@ -93,12 +99,10 @@ fun OnboardingScreen(onCitizen: () -> Unit, onOfficer: () -> Unit, viewModel: On
     val enabled = remember { mutableStateListOf(*perms.map { it.name != "Mikrofon" }.toTypedArray()) }
     var consent by remember { mutableStateOf(false) }
     var anonymous by remember { mutableStateOf(false) }
+    var officerDialog by remember { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        scope.launch {
-            viewModel.finish(consent, anonymous, UserRole.WARGA)
-            onCitizen()
-        }
+        viewModel.finish(consent, anonymous, UserRole.WARGA, onCitizen)
     }
 
     Column(
@@ -157,16 +161,18 @@ fun OnboardingScreen(onCitizen: () -> Unit, onOfficer: () -> Unit, viewModel: On
                 launcher.launch(requested.toTypedArray())
             },
         )
-        Text(
-            "Masuk sebagai Petugas",
-            style = MaterialTheme.typography.labelMedium,
-            color = PinkDeep,
-            modifier = Modifier.align(Alignment.CenterHorizontally).clickable(role = Role.Button) {
-                scope.launch {
-                    viewModel.finish(consent = true, anonymous = false, role = UserRole.PETUGAS)
-                    onOfficer()
-                }
-            }.padding(14.dp),
-        )
+        if (officerDialog) {
+            OfficerCodePanel(
+                onCancel = { officerDialog = false },
+                onOfficer = { viewModel.finish(consent = true, anonymous = false, role = UserRole.PETUGAS, onDone = onOfficer) },
+            )
+        } else {
+            Text(
+                "Masuk sebagai Petugas",
+                style = MaterialTheme.typography.labelMedium,
+                color = PinkDeep,
+                modifier = Modifier.align(Alignment.CenterHorizontally).clickable(role = Role.Button) { officerDialog = true }.padding(14.dp),
+            )
+        }
     }
 }

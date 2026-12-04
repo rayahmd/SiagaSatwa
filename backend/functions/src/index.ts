@@ -4,16 +4,21 @@
  * - Satu panggilan LLM vision per laporan: AI-1 (top-3 spesies) + AI-8 (draf deskripsi).
  * - Output divalidasi; tidak valid → dicoba ulang sekali → aplikasi kembali ke form manual.
  */
-import { onRequest } from "firebase-functions/v2/https";
-import { onDocumentUpdated } from "firebase-functions/v2/firestore";
+import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
+import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getAuth } from "firebase-admin/auth";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 
 initializeApp();
 
 const LLM_API_KEY = defineSecret("LLM_API_KEY");
+// Kode akses petugas dibagikan koordinator BKSDA; disimpan di Secret Manager, bukan di aplikasi.
+const OFFICER_CODE = defineSecret("OFFICER_CODE");
+// Topik FCM peringatan warga per wilayah (aplikasi berlangganan topik yang sama).
+const ALERT_TOPIC = "alerts-lampung-braja-selebah";
 // Model vision yang dipakai; ganti tanpa mengubah aplikasi.
 const LLM_MODEL = defineString("LLM_MODEL", { default: "claude-sonnet-5-5" });
 
@@ -136,4 +141,32 @@ export const notifyStatusChange = onDocumentUpdated({ document: "reports/{id}", 
     token,
     data: { type: "status", title: `Laporan ${after.displayCode}`, body: labels[after.status] ?? after.status },
   });
+});
+
+/** Aktivasi peran petugas: kode dicek di server lalu custom claim role=petugas dipasang. */
+export const claimOfficer = onCall({ region: "asia-southeast2", secrets: [OFFICER_CODE] }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Login dulu untuk masuk sebagai petugas.");
+  const code = String(req.data?.code ?? "").trim().toUpperCase();
+  if (!code || code !== OFFICER_CODE.value().trim().toUpperCase()) {
+    throw new HttpsError("permission-denied", "Kode petugas salah. Minta kode ke koordinator BKSDA.");
+  }
+  const user = await getAuth().getUser(uid);
+  await getAuth().setCustomUserClaims(uid, { ...(user.customClaims ?? {}), role: "petugas" });
+  await getFirestore().collection("users").doc(uid).set(
+    { role: "petugas", officerSince: FieldValue.serverTimestamp() }, { merge: true },
+  );
+  return { role: "petugas" };
+});
+
+/** Peringatan warga sekitar: dibuat petugas saat menugaskan tim dengan opsi "Kirim peringatan". */
+export const sendAlert = onDocumentCreated({ document: "alerts/{id}", region: "asia-southeast2" }, async (event) => {
+  const alert = event.data?.data();
+  if (!alert) return;
+  await getMessaging().send({
+    topic: ALERT_TOPIC,
+    data: { type: "alert", title: String(alert.title ?? "SiagaSatwa · Peringatan"), body: String(alert.body ?? ""), reportId: String(alert.reportId ?? "") },
+    android: { priority: "high" },
+  });
+  await event.data?.ref.update({ sentAt: FieldValue.serverTimestamp() });
 });

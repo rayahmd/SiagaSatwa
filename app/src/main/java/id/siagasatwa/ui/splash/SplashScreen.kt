@@ -28,24 +28,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import id.siagasatwa.core.data.local.UserPreferences
-import id.siagasatwa.core.model.UserRole
+import id.siagasatwa.core.data.auth.AuthRepository
 import id.siagasatwa.core.ui.component.Animal
 import id.siagasatwa.core.ui.component.AnimalIllustration
 import id.siagasatwa.core.ui.component.PillButton
 import id.siagasatwa.core.ui.theme.ForestGreen
 import id.siagasatwa.ui.nav.Routes
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 @HiltViewModel
-class SplashViewModel @Inject constructor(prefs: UserPreferences) : ViewModel() {
-    /** Tujuan setelah MULAI: onboarding pertama kali, lalu Beranda (warga) atau Inbox (petugas). */
-    val next = prefs.settings.map {
+class SplashViewModel @Inject constructor(prefs: UserPreferences, auth: AuthRepository) : ViewModel() {
+    /** Tujuan setelah MULAI: login dulu; lalu izin (sekali per ponsel), Beranda (warga) atau Inbox (petugas). */
+    val next = combine(prefs.settings, auth.currentUser) { settings, user ->
         when {
-            !it.onboardingDone -> Routes.ONBOARDING
-            it.role == UserRole.PETUGAS -> Routes.INBOX
+            user == null -> Routes.LOGIN
+            user.isOfficer -> Routes.INBOX
+            !settings.onboardingDone -> Routes.ONBOARDING
             else -> Routes.HOME
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -60,7 +61,7 @@ fun SplashScreen(onStart: (String) -> Unit, viewModel: SplashViewModel = hiltVie
         AnimalIllustration(Animal.MONKEY, Modifier.statusBarsPadding().padding(start = 8.dp, top = 12.dp).size(140.dp, 115.dp))
         AnimalIllustration(Animal.HORNBILL, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 28.dp).size(200.dp, 175.dp))
         AnimalIllustration(Animal.ELEPHANT, Modifier.align(Alignment.BottomStart).offset(x = (-20).dp, y = (-150).dp).size(220.dp, 180.dp))
-        AnimalIllustration(Animal.SNAKE, Modifier.align(Alignment.BottomEnd).offset(y = (-160).dp).size(160.dp, 130.dp))
+        AnimalIllustration(Animal.TIGER, Modifier.align(Alignment.BottomEnd).offset(y = (-150).dp).size(190.dp, 158.dp))
 
         Column(
             Modifier.align(Alignment.Center).padding(horizontal = 28.dp).offset(y = (-40).dp),

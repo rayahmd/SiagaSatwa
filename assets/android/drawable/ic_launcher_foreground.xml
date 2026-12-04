@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dibuat otomatis dari assets/svg/ic_launcher_foreground.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <group android:translateX="54" android:translateY="54">
+    <group android:scaleX="0.2" android:scaleY="0.2">
+      <group android:translateX="-256" android:translateY="-254">
+        <path android:pathData="M256 96C326 96 380 148 380 216C380 308 256 412 256 412C256 412 132 308 132 216C132 148 186 96 256 96Z" android:fillColor="#CC3A6B"/>
+        <path android:pathData="M256 96C326 96 380 148 380 216C380 238 372 262 360 286C340 210 300 150 256 132Z" android:fillColor="#E0638E"/>
+        <group android:translateX="256" android:translateY="214">
+          <group android:scaleX="1.45" android:scaleY="1.45">
+            <path android:pathData="M-30,22a30,25 0,1 0,60,0a30,25 0,1 0,-60,0Z" android:fillColor="#FFFFFF"/>
+            <group android:rotation="-22" android:pivotX="-36" android:pivotY="-14">
+              <path android:pathData="M-47,-14a11,15 0,1 0,22,0a11,15 0,1 0,-22,0Z" android:fillColor="#FFFFFF"/>
+            </group>
+            <path android:pathData="M-24,-32a11,15 0,1 0,22,0a11,15 0,1 0,-22,0Z" android:fillColor="#FFFFFF"/>
+            <path android:pathData="M2,-32a11,15 0,1 0,22,0a11,15 0,1 0,-22,0Z" android:fillColor="#FFFFFF"/>
+            <group android:rotation="22" android:pivotX="36" android:pivotY="-14">
+              <path android:pathData="M25,-14a11,15 0,1 0,22,0a11,15 0,1 0,-22,0Z" android:fillColor="#FFFFFF"/>
+            </group>
+          </group>
+        </group>
+      </group>
+    </group>
+  </group>
+</vector>

@@ -44,6 +44,8 @@ import id.siagasatwa.core.model.ReportStatus
 import id.siagasatwa.core.model.SyncState
 import id.siagasatwa.core.ui.component.OutlinePillButton
 import id.siagasatwa.core.ui.component.PillButton
+import id.siagasatwa.core.ui.component.StatusArt
+import id.siagasatwa.core.ui.component.StatusIllustration
 import id.siagasatwa.core.ui.component.formatClock
 import id.siagasatwa.core.ui.component.riskTextColor
 import id.siagasatwa.core.ui.theme.ActionPink
@@ -86,10 +88,8 @@ fun SentScreen(onClose: () -> Unit, onOpenReport: (String) -> Unit, viewModel: S
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Close, contentDescription = "Tutup") }
         }
-        Box(Modifier.fillMaxWidth().height(120.dp).background(TintPink, RoundedCornerShape(32.dp)), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(76.dp).background(ActionPink, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
-            }
+        Box(Modifier.fillMaxWidth().height(150.dp).background(TintPink, RoundedCornerShape(32.dp)), contentAlignment = Alignment.Center) {
+            StatusIllustration(StatusArt.SENT, Modifier.size(160.dp, 133.dp))
         }
         Text(if (offline) "Laporan Tersimpan" else "Laporan Terkirim!", style = MaterialTheme.typography.displaySmall)
         Text(

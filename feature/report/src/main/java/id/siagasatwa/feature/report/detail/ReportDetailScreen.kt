@@ -128,6 +128,21 @@ fun ReportDetailScreen(
                 Icon(Icons.Rounded.Warning, contentDescription = null, tint = SiagaTheme.status.daruratText, modifier = Modifier.size(16.dp))
                 Text("Triase ${r.riskLevel.label}: ${r.riskReason}", style = MaterialTheme.typography.bodySmall, color = SiagaTheme.status.daruratText)
             }
+            if (r.status == ReportStatus.REJECTED) {
+                Text(
+                    "Ditolak petugas${r.rejectReason?.let { ": $it" } ?: ""}. Kamu bisa melapor lagi dengan foto yang lebih jelas.",
+                    style = MaterialTheme.typography.bodySmall, color = InkMuted,
+                    modifier = Modifier.fillMaxWidth().background(SurfaceMuted, RoundedCornerShape(16.dp)).padding(12.dp),
+                )
+            }
+            r.assignment?.let { a ->
+                Text(
+                    "${a.team.label} ditugaskan · perkiraan tiba ±${a.team.etaMinutes} menit" +
+                        (if (a.instructions.isNotEmpty()) "\n${a.instructions.joinToString(", ")}" else ""),
+                    style = MaterialTheme.typography.bodySmall, color = SiagaTheme.status.observasiText,
+                    modifier = Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFFE3EEDB), RoundedCornerShape(16.dp)).padding(12.dp),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stat("${r.count ?: 1} ekor", "Jumlah", Modifier.weight(1f))
                 Stat(r.estimatedDistanceM?.let { "${it.roundToInt()} m" } ?: "—", "Jarak", Modifier.weight(1f))

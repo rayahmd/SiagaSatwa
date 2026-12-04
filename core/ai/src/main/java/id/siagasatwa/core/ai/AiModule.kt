@@ -10,4 +10,7 @@ import dagger.hilt.components.SingletonComponent
 abstract class AiModule {
     @Binds
     abstract fun bindAiRepository(impl: DefaultAiRepository): AiRepository
+
+    @Binds
+    abstract fun bindVisionLlm(impl: FirebaseGemini): VisionLlm
 }

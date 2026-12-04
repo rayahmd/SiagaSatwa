@@ -67,6 +67,8 @@ import id.siagasatwa.core.data.domain.Regions
 import id.siagasatwa.core.data.repository.SosRepository
 import id.siagasatwa.core.location.LocationProvider
 import id.siagasatwa.core.model.GeoPoint
+import id.siagasatwa.core.ui.component.StatusArt
+import id.siagasatwa.core.ui.component.StatusIllustration
 import id.siagasatwa.core.ui.component.formatCoord
 import id.siagasatwa.core.ui.theme.InkMuted
 import id.siagasatwa.core.ui.theme.SiagaTheme
@@ -242,9 +244,7 @@ private fun SentOverlay(p: SosPhase.Sent, onClose: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
-        Box(Modifier.size(84.dp).background(SiagaTheme.status.darurat, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
-        }
+        StatusIllustration(StatusArt.SOS, Modifier.size(200.dp, 167.dp))
         Text(if (p.delivered) "SOS terkirim" else "SOS tersimpan", style = MaterialTheme.typography.headlineMedium)
         Text(
             (if (p.delivered) "Petugas dan kontak darurat menerima lokasimu: " else "Belum ada sinyal, SOS dikirim ulang otomatis. Lokasimu: ") +

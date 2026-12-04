@@ -16,8 +16,11 @@ interface ReportDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(reports: List<ReportEntity>)
 
-    @Query("SELECT * FROM reports WHERE isMine = 1 ORDER BY occurredAt DESC")
-    fun observeMine(): Flow<List<ReportEntity>>
+    @Query("SELECT * FROM reports WHERE reporterId = :userId ORDER BY occurredAt DESC")
+    fun observeMine(userId: String): Flow<List<ReportEntity>>
+
+    @Query("SELECT COUNT(*) FROM reports WHERE reporterId = :userId")
+    suspend fun countMine(userId: String): Int
 
     /** Inbox petugas: diurutkan menurut level triase lalu waktu (F12). */
     @Query(
@@ -31,7 +34,7 @@ interface ReportDao {
     @Query("SELECT * FROM reports WHERE id = :id")
     suspend fun get(id: String): ReportEntity?
 
-    @Query("SELECT * FROM reports WHERE syncState IN ('PENDING','FAILED') AND isMine = 1")
+    @Query("SELECT * FROM reports WHERE syncState IN ('PENDING','FAILED')")
     suspend fun pendingSync(): List<ReportEntity>
 
     @Query("UPDATE reports SET syncState = :state, updatedAt = :now WHERE id = :id")

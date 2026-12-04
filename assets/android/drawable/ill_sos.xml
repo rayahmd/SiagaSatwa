@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dibuat otomatis dari assets/svg/ill_sos.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp" android:height="133.33dp"
+    android:viewportWidth="240" android:viewportHeight="200">
+  <path android:pathData="M50,184a70,7 0,1 0,140,0a70,7 0,1 0,-140,0Z" android:fillColor="#1B1B1B" android:fillAlpha="0.08"/>
+  <group android:translateX="56" android:translateY="184">
+    <group android:scaleX="1" android:scaleY="1">
+      <path android:pathData="M0 0C-6 -18 -2 -34 10 -44C16 -28 14 -12 0 0Z" android:fillColor="#3E8A55"/>
+      <path android:pathData="M0 0C10 -12 26 -16 38 -10C30 2 14 6 0 0Z" android:fillColor="#8CC084"/>
+      <path android:pathData="M0 0C-14 -6 -28 -2 -36 8C-22 14 -8 10 0 0Z" android:fillColor="#8CC084"/>
+    </group>
+  </group>
+  <group android:translateX="186" android:translateY="184">
+    <group android:scaleX="-1" android:scaleY="1">
+      <path android:pathData="M0 0C-6 -18 -2 -34 10 -44C16 -28 14 -12 0 0Z" android:fillColor="#3E8A55"/>
+      <path android:pathData="M0 0C10 -12 26 -16 38 -10C30 2 14 6 0 0Z" android:fillColor="#8CC084"/>
+      <path android:pathData="M0 0C-14 -6 -28 -2 -36 8C-22 14 -8 10 0 0Z" android:fillColor="#8CC084"/>
+    </group>
+  </group>
+  <path android:pathData="M120 22C150 22 172 46 172 76C172 116 120 160 120 160C120 160 68 116 68 76C68 46 90 22 120 22Z" android:fillColor="#C83E2B"/>
+  <path android:pathData="M94,76a26,26 0,1 0,52,0a26,26 0,1 0,-52,0Z" android:fillColor="#FFFFFF"/>
+  <path android:pathData="M120,58h0a6,6 0,0 1,6,6v14a6,6 0,0 1,-6,6h-0a6,6 0,0 1,-6,-6v-14a6,6 0,0 1,6,-6Z" android:fillColor="#C83E2B"/>
+  <path android:pathData="M113.5,94a6.5,6.5 0,1 0,13,0a6.5,6.5 0,1 0,-13,0Z" android:fillColor="#C83E2B"/>
+  <path android:pathData="M44 60a90 90 0 0 0 0 40M30 50a110 110 0 0 0 0 60M196 60a90 90 0 0 1 0 40M210 50a110 110 0 0 1 0 60" android:fillColor="#00000000" android:strokeColor="#F28DB0" android:strokeWidth="5" android:strokeLineCap="round"/>
+  <path android:pathData="M96,168a24,7 0,1 0,48,0a24,7 0,1 0,-48,0Z" android:fillColor="#C83E2B" android:fillAlpha="0.25"/>
+</vector>

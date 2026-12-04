@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -39,6 +40,45 @@ class UserPreferences @Inject constructor(@ApplicationContext private val contex
         val notify = booleanPreferencesKey("notify_status")
         val deviceId = stringPreferencesKey("device_id")
         val seeded = booleanPreferencesKey("demo_seeded")
+        val currentUser = stringPreferencesKey("current_user_id")
+        val lastSeenStatus = longPreferencesKey("last_seen_status_at")
+        val lastAlertAt = longPreferencesKey("last_alert_at")
+    }
+
+    /** ID akun yang sedang masuk (null = belum login). */
+    val currentUserId: Flow<String?> = context.dataStore.data.map { it[Keys.currentUser] }
+
+    suspend fun setCurrentUser(id: String?) = context.dataStore.edit {
+        if (id == null) it.remove(Keys.currentUser) else it[Keys.currentUser] = id
+    }
+
+    /** Untuk titik merah di lonceng Beranda: perubahan status setelah waktu ini dianggap baru. */
+    val lastSeenStatusAt: Flow<Long> = context.dataStore.data.map { it[Keys.lastSeenStatus] ?: 0L }
+
+    suspend fun markStatusSeen(now: Long = System.currentTimeMillis()) = context.dataStore.edit { it[Keys.lastSeenStatus] = now }
+
+    /** Waktu peringatan terakhir yang sudah dimunculkan (null = belum pernah cek). */
+    val lastAlertAt: Flow<Long?> = context.dataStore.data.map { it[Keys.lastAlertAt] }
+
+    suspend fun setLastAlertAt(millis: Long) = context.dataStore.edit { it[Keys.lastAlertAt] = millis }
+
+    suspend fun setAnonymous(enabled: Boolean) = context.dataStore.edit { it[Keys.anonymous] = enabled }
+
+    suspend fun setConsent(onboardingDone: Boolean, consent: Boolean, anonymous: Boolean) = context.dataStore.edit {
+        it[Keys.onboarding] = onboardingDone
+        it[Keys.consent] = consent
+        it[Keys.anonymous] = anonymous
+    }
+
+    /** Riwayat contoh per akun (mode demo), supaya akun baru tidak kosong melompong. */
+    suspend fun markSeededFor(userId: String): Boolean {
+        val key = booleanPreferencesKey("demo_seeded_$userId")
+        var already = false
+        context.dataStore.edit {
+            already = it[key] ?: false
+            it[key] = true
+        }
+        return already
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { p ->

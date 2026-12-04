@@ -58,9 +58,20 @@ data class Report(
     val confirmationsCount: Int,
     val syncState: SyncState,
     val locationLabel: String,
+    /** Data pelapor: kosong bila pelapor memilih anonim. Hanya ditampilkan ke petugas. */
+    val reporterName: String? = null,
+    val reporterPhone: String? = null,
+    val rejectReason: String? = null,
+    val assignment: Assignment? = null,
+    val updatedAtMillis: Long = occurredAtMillis,
 ) {
     /** Kandidat pilihan pelapor disimpan di urutan pertama. */
     val topSpecies: SpeciesCandidate? get() = speciesAi.firstOrNull()
+    /** Posisi terbaik: titik satwa hasil Bidik Satwa, atau posisi pelapor. */
+    val bestLat: Double get() = animalLat ?: reporterLat
+    val bestLng: Double get() = animalLng ?: reporterLng
+    val speciesName: String? get() = speciesVerified ?: topSpecies?.species
+    val isOpen: Boolean get() = status != ReportStatus.CLOSED && status != ReportStatus.REJECTED
     val title: String
         get() {
             val name = speciesVerified ?: topSpecies?.species ?: animalGroup?.label ?: "Satwa"

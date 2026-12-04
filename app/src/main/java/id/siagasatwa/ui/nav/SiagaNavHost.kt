@@ -8,6 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -15,6 +20,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import dagger.hilt.android.lifecycle.HiltViewModel
+import id.siagasatwa.core.data.local.UserPreferences
+import id.siagasatwa.core.model.UserAccount
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import javax.inject.Inject
+import id.siagasatwa.feature.account.AccountScreen
+import id.siagasatwa.feature.account.EditProfileScreen
+import id.siagasatwa.feature.account.LoginScreen
+import id.siagasatwa.feature.account.RegisterScreen
 import id.siagasatwa.feature.report.ai.AiResultScreen
 import id.siagasatwa.feature.report.bidik.BidikScreen
 import id.siagasatwa.feature.report.camera.CaptureScreen
@@ -22,18 +38,31 @@ import id.siagasatwa.feature.report.detail.ReportDetailScreen
 import id.siagasatwa.feature.report.lapor.LaporScreen
 import id.siagasatwa.feature.report.list.MyReportsScreen
 import id.siagasatwa.feature.report.sent.SentScreen
+import id.siagasatwa.feature.responder.AssignScreen
 import id.siagasatwa.feature.responder.InboxScreen
+import id.siagasatwa.feature.responder.OfficerAccountScreen
+import id.siagasatwa.feature.responder.OfficerBottomBar
+import id.siagasatwa.feature.responder.OfficerDetailScreen
+import id.siagasatwa.feature.responder.OfficerMapScreen
+import id.siagasatwa.feature.responder.OfficerTab
 import id.siagasatwa.feature.safety.GuideScreen
 import id.siagasatwa.feature.safety.SosScreen
 import id.siagasatwa.ui.home.HomeScreen
 import id.siagasatwa.ui.onboarding.OnboardingScreen
 import id.siagasatwa.ui.splash.SplashScreen
 
+@HiltViewModel
+class AppViewModel @Inject constructor(prefs: UserPreferences) : ViewModel() {
+    val onboardingDone = prefs.settings.map { it.onboardingDone }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+}
+
 @Composable
-fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavController()) {
+fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavController(), app: AppViewModel = hiltViewModel()) {
+    val onboardingDone by app.onboardingDone.collectAsStateWithLifecycle()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val showBar = route in Routes.tabRoutes
+    val citizenBar = route in Routes.tabRoutes
+    val officerBar = route in Routes.officerTabRoutes
 
     fun goTab(target: String) = nav.navigate(target) {
         popUpTo(Routes.HOME) { saveState = true }
@@ -41,11 +70,32 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
         restoreState = true
     }
 
+    /** [restore] = kembalikan posisi gulir tab; dimatikan saat membuka peta dengan fokus/filter baru. */
+    fun goOfficerTab(target: String, restore: Boolean = true) = nav.navigate(target) {
+        popUpTo(Routes.INBOX) { saveState = restore }
+        launchSingleTop = true
+        restoreState = restore
+    }
+
+    /** Pindah ke [target] dan hapus seluruh riwayat (setelah login/keluar). */
+    fun replaceAll(target: String) = nav.navigate(target) {
+        popUpTo(nav.graph.id) { inclusive = true }
+        launchSingleTop = true
+    }
+
+    fun afterSignIn(user: UserAccount, onboardingDone: Boolean) = replaceAll(
+        when {
+            user.isOfficer -> Routes.INBOX
+            !onboardingDone -> Routes.ONBOARDING
+            else -> Routes.HOME
+        },
+    )
+
     Scaffold(
         containerColor = Color.White,
         bottomBar = {
-            if (showBar) {
-                SiagaBottomBar(
+            when {
+                citizenBar -> SiagaBottomBar(
                     current = route,
                     onHome = { goTab(Routes.HOME) },
                     onReports = { goTab(Routes.REPORTS) },
@@ -53,20 +103,43 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                     onGuide = { goTab(Routes.guide()) },
                     onSos = { goTab(Routes.SOS) },
                 )
+                officerBar -> OfficerBottomBar(
+                    current = when (route) {
+                        Routes.INBOX -> OfficerTab.INBOX
+                        Routes.OFFICER_MAP -> OfficerTab.MAP
+                        else -> OfficerTab.ACCOUNT
+                    },
+                    onInbox = { goOfficerTab(Routes.INBOX) },
+                    onMap = { goOfficerTab(Routes.officerMap()) },
+                    onAccount = { goOfficerTab(Routes.OFFICER_ACCOUNT) },
+                )
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(bottom = if (showBar) padding.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f))) {
+        val bottom = if (citizenBar || officerBar) padding.calculateBottomPadding() else 0.dp
+        Box(Modifier.fillMaxSize().padding(bottom = bottom)) {
             NavHost(navController = nav, startDestination = Routes.SPLASH) {
                 composable(Routes.SPLASH) {
-                    SplashScreen(onStart = { next ->
-                        nav.navigate(next) { popUpTo(Routes.SPLASH) { inclusive = true } }
-                    })
+                    SplashScreen(onStart = { next -> nav.navigate(next) { popUpTo(Routes.SPLASH) { inclusive = true } } })
+                }
+                composable(Routes.LOGIN) {
+                    LoginScreen(
+                        onBack = { replaceAll(Routes.SPLASH) },
+                        onRegister = { nav.navigate(Routes.REGISTER) { launchSingleTop = true } },
+                        onSignedIn = { user -> afterSignIn(user, onboardingDone = onboardingDone) },
+                    )
+                }
+                composable(Routes.REGISTER) {
+                    RegisterScreen(
+                        onBack = { if (!nav.popBackStack()) replaceAll(Routes.SPLASH) },
+                        onLogin = { nav.navigate(Routes.LOGIN) { popUpTo(Routes.LOGIN) { inclusive = true }; launchSingleTop = true } },
+                        onSignedIn = { user -> afterSignIn(user, onboardingDone = false) },
+                    )
                 }
                 composable(Routes.ONBOARDING) {
                     OnboardingScreen(
-                        onCitizen = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } },
-                        onOfficer = { nav.navigate(Routes.INBOX) { popUpTo(Routes.ONBOARDING) { inclusive = true } } },
+                        onCitizen = { replaceAll(Routes.HOME) },
+                        onOfficer = { replaceAll(Routes.INBOX) },
                     )
                 }
                 composable(Routes.HOME) {
@@ -75,6 +148,7 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                         onOpenReport = { nav.navigate(Routes.detail(it)) },
                         onAllReports = { goTab(Routes.REPORTS) },
                         onGuide = { goTab(Routes.guide(it)) },
+                        onAccount = { goTab(Routes.ACCOUNT) },
                     )
                 }
                 composable(Routes.REPORTS) { MyReportsScreen(onOpen = { nav.navigate(Routes.detail(it)) }) }
@@ -82,6 +156,18 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                     GuideScreen(onOpenSos = { goTab(Routes.SOS) }, initialTab = it.arguments?.getInt("tab") ?: 0)
                 }
                 composable(Routes.SOS) { SosScreen() }
+                composable(Routes.ACCOUNT) {
+                    AccountScreen(
+                        onBack = { goTab(Routes.HOME) },
+                        onEdit = { nav.navigate(Routes.EDIT_PROFILE) },
+                        onAllReports = { goTab(Routes.REPORTS) },
+                        onOpenReport = { nav.navigate(Routes.detail(it)) },
+                        onLoggedOut = { replaceAll(Routes.LOGIN) },
+                    )
+                }
+                composable(Routes.EDIT_PROFILE) {
+                    EditProfileScreen(onClose = { nav.popBackStack() }, onSaved = { nav.popBackStack() })
+                }
                 composable(Routes.LAPOR) {
                     LaporScreen(
                         onBack = { nav.popBackStack() },
@@ -113,11 +199,45 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                         onSendUpdate = { nav.navigate(Routes.LAPOR) },
                     )
                 }
+
+                // ---------- Petugas ----------
                 composable(Routes.INBOX) {
                     InboxScreen(
-                        onBack = { nav.navigate(Routes.ONBOARDING) { popUpTo(Routes.INBOX) { inclusive = true } } },
                         mapsEnabled = mapsEnabled,
+                        onOpenMap = { filter, focus -> goOfficerTab(Routes.officerMap(filter, focus), restore = filter == null && focus == null) },
+                        onOpenReport = { nav.navigate(Routes.officerDetail(it)) },
+                        onAssign = { nav.navigate(Routes.assign(it)) },
                     )
+                }
+                composable(
+                    Routes.OFFICER_MAP,
+                    arguments = listOf(
+                        navArgument("filter") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("focus") { type = NavType.StringType; defaultValue = "" },
+                    ),
+                ) {
+                    OfficerMapScreen(
+                        mapsEnabled = mapsEnabled,
+                        onOpenReport = { nav.navigate(Routes.officerDetail(it)) },
+                        onAssign = { nav.navigate(Routes.assign(it)) },
+                    )
+                }
+                composable(Routes.OFFICER_DETAIL, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+                    OfficerDetailScreen(
+                        onBack = { nav.popBackStack() },
+                        onOpenMap = { goOfficerTab(Routes.officerMap(focus = it), restore = false) },
+                        onAssign = { nav.navigate(Routes.assign(it)) },
+                    )
+                }
+                composable(Routes.ASSIGN, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+                    AssignScreen(
+                        onBack = { nav.popBackStack() },
+                        onOpenMap = { goOfficerTab(Routes.officerMap(focus = it), restore = false) },
+                        onInbox = { goOfficerTab(Routes.INBOX) },
+                    )
+                }
+                composable(Routes.OFFICER_ACCOUNT) {
+                    OfficerAccountScreen(onLoggedOut = { replaceAll(Routes.LOGIN) })
                 }
             }
         }

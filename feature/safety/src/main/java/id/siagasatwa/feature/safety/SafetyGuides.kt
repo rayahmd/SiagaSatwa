@@ -31,7 +31,7 @@ object SafetyGuides {
             ),
         ),
         SafetyGuide(
-            "Harimau", "Harimau atau jejaknya", Animal.TIGER_TRACK,
+            "Harimau", "Harimau atau jejaknya", Animal.TIGER,
             dos = listOf(
                 GuideItem("Tetap tenang, menghadap satwa.", "Mundur perlahan, jangan berlari."),
                 GuideItem("Bergerak berkelompok.", "Hindari jalur hutan sendirian setelah petang."),

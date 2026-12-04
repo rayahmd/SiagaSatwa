@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,11 +33,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import id.siagasatwa.core.data.local.UserPreferences
 import id.siagasatwa.core.data.repository.ReportRepository
 import id.siagasatwa.core.model.Report
 import id.siagasatwa.core.model.ReportStatus
 import id.siagasatwa.core.model.SyncState
 import id.siagasatwa.core.ui.component.AnimalIllustration
+import id.siagasatwa.core.ui.component.StatusArt
+import id.siagasatwa.core.ui.component.StatusIllustration
 import id.siagasatwa.core.ui.component.formatRelative
 import id.siagasatwa.core.ui.component.toAnimal
 import id.siagasatwa.core.ui.theme.ActionPink
@@ -43,11 +49,19 @@ import id.siagasatwa.core.ui.theme.SiagaTheme
 import id.siagasatwa.core.ui.theme.SurfaceMuted
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class MyReportsViewModel @Inject constructor(repository: ReportRepository) : ViewModel() {
+class MyReportsViewModel @Inject constructor(repository: ReportRepository, prefs: UserPreferences) : ViewModel() {
     val reports = repository.observeMine().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init {
+        viewModelScope.launch {
+            repository.refreshMine()
+            prefs.markStatusSeen()
+        }
+    }
 }
 
 /** Laporan Saya: warga hanya melihat laporannya sendiri; laporan sekitar khusus petugas. */
@@ -61,7 +75,7 @@ fun MyReportsScreen(onOpen: (String) -> Unit, viewModel: MyReportsViewModel = hi
     ) {
         item {
             Column(Modifier.padding(bottom = 4.dp)) {
-                Text("Laporan Saya", style = MaterialTheme.typography.displaySmall)
+                Text("Laporan\nSaya", style = MaterialTheme.typography.displaySmall)
                 Text("Hanya kamu dan petugas yang bisa melihat laporan ini", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             }
         }
@@ -76,7 +90,12 @@ fun MyReportsScreen(onOpen: (String) -> Unit, viewModel: MyReportsViewModel = hi
             }
         }
         if (reports.isEmpty()) {
-            item { Text("Belum ada laporan. Tekan tombol + untuk melapor.", style = MaterialTheme.typography.bodyMedium, color = InkMuted) }
+            item {
+                Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    StatusIllustration(StatusArt.EMPTY, Modifier.size(220.dp, 183.dp))
+                    Text("Belum ada laporan. Tekan tombol + untuk melapor.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
+                }
+            }
         }
         items(reports, key = { it.id }) { r -> ReportRow(r) { onOpen(r.id) } }
     }
@@ -90,14 +109,26 @@ fun ReportRow(r: Report, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val animal = r.animalGroup.toAnimal()
-        Box(Modifier.size(84.dp).background(if (r.status == ReportStatus.REJECTED) SurfaceMuted else animal.tint, RoundedCornerShape(22.dp)), contentAlignment = Alignment.BottomCenter) {
-            AnimalIllustration(animal, Modifier.size(76.dp, 62.dp))
+        Box(
+            Modifier.size(84.dp).background(if (r.status == ReportStatus.REJECTED) SurfaceMuted else animal.tint, RoundedCornerShape(22.dp)),
+            contentAlignment = if (r.status == ReportStatus.REJECTED) Alignment.Center else Alignment.BottomCenter,
+        ) {
+            if (r.status == ReportStatus.REJECTED) {
+                Icon(Icons.Rounded.Close, contentDescription = null, tint = InkMuted, modifier = Modifier.size(36.dp))
+            } else {
+                AnimalIllustration(animal, Modifier.size(76.dp, 62.dp))
+            }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val (label, color) = statusLabel(r)
             Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = color)
             Text(r.title, style = MaterialTheme.typography.titleSmall)
-            Text("${formatRelative(r.occurredAtMillis)} · ${r.displayCode}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            val detail = when {
+                r.status == ReportStatus.REJECTED && r.rejectReason != null -> r.rejectReason!!.lowercase()
+                r.status == ReportStatus.HANDLED && r.assignment != null -> "${r.assignment!!.team.code} menuju lokasi"
+                else -> r.displayCode
+            }
+            Text("${formatRelative(r.occurredAtMillis)} · $detail", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
     }
 }

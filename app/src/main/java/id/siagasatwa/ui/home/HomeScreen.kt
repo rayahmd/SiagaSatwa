@@ -23,8 +23,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +44,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import id.siagasatwa.core.data.domain.Regions
+import id.siagasatwa.core.data.auth.AuthRepository
+import id.siagasatwa.core.data.local.UserPreferences
 import id.siagasatwa.core.data.repository.ReportRepository
 import id.siagasatwa.core.model.Report
 import id.siagasatwa.core.model.ReportStatus
@@ -52,21 +57,38 @@ import id.siagasatwa.core.ui.theme.Ink
 import id.siagasatwa.core.ui.theme.InkMuted
 import id.siagasatwa.core.ui.theme.InkSubtle
 import id.siagasatwa.core.ui.theme.PinkDeep
+import id.siagasatwa.core.ui.theme.SurfaceMuted
 import id.siagasatwa.feature.safety.SafetyGuides
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(repository: ReportRepository) : ViewModel() {
+class HomeViewModel @Inject constructor(
+    repository: ReportRepository,
+    auth: AuthRepository,
+    private val prefs: UserPreferences,
+) : ViewModel() {
     val latest = repository.observeMine().map { it.firstOrNull() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val user = auth.currentUser.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Jumlah laporan yang statusnya berubah sejak terakhir dilihat (titik merah di lonceng). */
+    val unseen = combine(repository.observeMine(), prefs.lastSeenStatusAt) { reports, seen ->
+        reports.count { it.updatedAtMillis > seen && it.status !in setOf(ReportStatus.SUBMITTED, ReportStatus.RECEIVED) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     init {
-        viewModelScope.launch { repository.seedDemoIfNeeded() }
+        viewModelScope.launch {
+            repository.seedDemoIfNeeded()
+            repository.refreshMine()
+        }
     }
+
+    fun markSeen() = viewModelScope.launch { prefs.markStatusSeen() }
 }
 
 /** Beranda warga: tidak menampilkan laporan orang lain (laporan sekitar khusus petugas). */
@@ -76,15 +98,39 @@ fun HomeScreen(
     onOpenReport: (String) -> Unit,
     onAllReports: () -> Unit,
     onGuide: (Int) -> Unit,
+    onAccount: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val latest by viewModel.latest.collectAsStateWithLifecycle()
+    val user by viewModel.user.collectAsStateWithLifecycle()
+    val unseen by viewModel.unseen.collectAsStateWithLifecycle()
     Column(
-        Modifier.fillMaxSize().background(Color.White).statusBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 20.dp),
+        Modifier.fillMaxSize().background(Color.White).statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 20.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onAccount, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.Menu, contentDescription = "Akun saya", tint = Ink)
+            }
+            Box(Modifier.padding(end = 12.dp)) {
+                IconButton(
+                    onClick = { viewModel.markSeen(); onAllReports() },
+                    modifier = Modifier.size(48.dp).background(SurfaceMuted, CircleShape),
+                ) {
+                    Icon(
+                        Icons.Rounded.NotificationsNone,
+                        contentDescription = if (unseen > 0) "Notifikasi: $unseen status laporan baru" else "Notifikasi",
+                        tint = Ink,
+                    )
+                }
+                if (unseen > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 13.dp).size(8.dp).background(ActionPink, CircleShape))
+            }
+        }
         Column(Modifier.padding(horizontal = 20.dp)) {
-            Text("Halo, warga ${Regions.DEMO.name.removePrefix("Kec. ")}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text(
+                "Halo, ${user?.firstName ?: "warga ${Regions.DEMO.name.removePrefix("Kec. ")}"}",
+                style = MaterialTheme.typography.bodySmall, color = InkMuted,
+            )
             Text("Lihat satwa\nliar hari ini?", style = MaterialTheme.typography.displaySmall)
         }
         LaporCard(onLapor, Modifier.padding(horizontal = 20.dp))

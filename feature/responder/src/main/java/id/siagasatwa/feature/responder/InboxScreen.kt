@@ -1,194 +1,192 @@
 package id.siagasatwa.feature.responder
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import dagger.hilt.android.lifecycle.HiltViewModel
 import id.siagasatwa.core.data.domain.Regions
-import id.siagasatwa.core.data.repository.ReportRepository
+import id.siagasatwa.core.model.GeoPoint
 import id.siagasatwa.core.model.Report
-import id.siagasatwa.core.model.ReportStatus
-import id.siagasatwa.core.ui.component.BackButton
-import id.siagasatwa.core.ui.component.RiskBadge
-import id.siagasatwa.core.ui.component.TagChip
-import id.siagasatwa.core.ui.component.formatCoord
+import id.siagasatwa.core.model.SosEvent
 import id.siagasatwa.core.ui.component.formatRelative
-import id.siagasatwa.core.ui.theme.ActionPink
 import id.siagasatwa.core.ui.theme.ForestGreen
 import id.siagasatwa.core.ui.theme.Ink
 import id.siagasatwa.core.ui.theme.InkMuted
-import id.siagasatwa.core.ui.theme.InkSubtle
 import id.siagasatwa.core.ui.theme.PinkDeep
 import id.siagasatwa.core.ui.theme.SiagaTheme
 import id.siagasatwa.core.ui.theme.SurfaceMuted
-import id.siagasatwa.core.ui.theme.TintLime
-import id.siagasatwa.feature.map.NearbyReportsMap
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import javax.inject.Inject
-import kotlin.math.roundToInt
+import id.siagasatwa.feature.map.OfficerMap
+import id.siagasatwa.feature.map.toPin
 
-@HiltViewModel
-class InboxViewModel @Inject constructor(private val repository: ReportRepository) : ViewModel() {
-    val reports = repository.observeInbox().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    init {
-        viewModelScope.launch {
-            repository.seedDemoIfNeeded()
-            repository.refreshInbox()
-        }
-    }
-    fun setStatus(id: String, status: ReportStatus) = viewModelScope.launch { repository.setStatus(id, status) }
-}
-
-private val actionable = setOf(ReportStatus.SUBMITTED, ReportStatus.RECEIVED)
-
-/** F12: inbox petugas, diurutkan menurut level triase, dengan Verifikasi / Tugaskan / Tolak. */
+/** 12 — Inbox Petugas: diurutkan menurut level triase; SOS aktif di paling atas. */
 @Composable
-fun InboxScreen(onBack: () -> Unit, mapsEnabled: Boolean, viewModel: InboxViewModel = hiltViewModel()) {
+fun InboxScreen(
+    mapsEnabled: Boolean,
+    onOpenMap: (filter: String?, focusId: String?) -> Unit,
+    onOpenReport: (String) -> Unit,
+    onAssign: (String) -> Unit,
+    viewModel: InboxViewModel = hiltViewModel(),
+) {
     val reports by viewModel.reports.collectAsStateWithLifecycle()
-    LazyColumn(
-        Modifier.fillMaxSize().background(SurfaceMuted),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { Header(reports, onBack) }
-        item {
-            Column(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().background(Color.White, RoundedCornerShape(24.dp)).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Peta laporan sekitar", style = MaterialTheme.typography.titleSmall)
-                    Text("Radius 5 km · khusus petugas", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+    val sos by viewModel.sos.collectAsStateWithLifecycle()
+    val me by viewModel.me.collectAsStateWithLifecycle()
+    val undo by viewModel.undo.collectAsStateWithLifecycle()
+    var rejecting by remember { mutableStateOf<Report?>(null) }
+    val context = LocalContext.current
+
+    Box(Modifier.fillMaxSize().background(SurfaceMuted)) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { Header(reports, sos, onSos = { onOpenMap("SOS", sos.firstOrNull()?.id) }, onRefresh = viewModel::refresh) }
+            item {
+                Column(
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White)
+                        .clickable(role = Role.Button, onClickLabel = "Buka peta penuh") { onOpenMap(null, null) }.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Peta laporan sekitar", style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp))
+                        Text("Buka peta penuh ›", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = PinkDeep)
+                    }
+                    OfficerMap(
+                        pins = reports.filter { it.isOpen }.map { it.toPin() } + sos.map { it.toPin() },
+                        me = me,
+                        fallbackCenter = GeoPoint(Regions.DEMO.settlementLat, Regions.DEMO.settlementLng),
+                        mapsEnabled = mapsEnabled,
+                        interactive = false,
+                        modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(18.dp)),
+                    )
                 }
-                NearbyReportsMap(
-                    reports = reports,
-                    centerLat = Regions.DEMO.settlementLat,
-                    centerLng = Regions.DEMO.settlementLng,
-                    mapsEnabled = mapsEnabled,
-                    modifier = Modifier.fillMaxWidth().height(180.dp),
+            }
+            items(sos, key = { "sos-${it.id}" }) { e ->
+                SosCard(
+                    e,
+                    onMap = { onOpenMap("SOS", e.id) },
+                    onCall = e.userPhone?.let { phone -> { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phone.filter { c -> c.isDigit() || c == '+' }}"))) } },
+                    onResolve = { viewModel.resolveSos(e) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+            if (reports.isEmpty()) {
+                item { Text("Belum ada laporan masuk.", style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.padding(24.dp)) }
+            }
+            items(reports, key = { it.id }) { r ->
+                InboxCard(
+                    r,
+                    onOpen = { onOpenReport(r.id) },
+                    onVerify = { viewModel.verify(r) },
+                    onAssign = { onAssign(r.id) },
+                    onReject = { rejecting = r },
+                    onClose = { viewModel.close(r) },
+                    onReopen = { viewModel.reopen(r) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
         }
-        items(reports, key = { it.id }) { r ->
-            InboxCard(r, onStatus = { viewModel.setStatus(r.id, it) }, modifier = Modifier.padding(horizontal = 16.dp))
-        }
+        UndoBar(undo, viewModel::undo, viewModel::dismissUndo, Modifier.align(Alignment.BottomCenter))
+    }
+    rejecting?.let { r ->
+        RejectDialog(r, onDismiss = { rejecting = null }, onReject = { reason -> viewModel.reject(r, reason); rejecting = null })
     }
 }
 
 @Composable
-private fun Header(reports: List<Report>, onBack: () -> Unit) {
+private fun Header(reports: List<Report>, sos: List<SosEvent>, onSos: () -> Unit, onRefresh: () -> Unit) {
+    val c = reports.counts()
     Column(
         Modifier.fillMaxWidth().background(ForestGreen, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-            .statusBarsPadding().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
+            .statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            BackButton(onBack, tint = Color.White)
-            TagChip("Petugas · BKSDA", Color(0x29FFFFFF), Color.White)
+            if (sos.isNotEmpty()) {
+                Pill("${sos.size} SOS aktif", SiagaTheme.status.darurat, Color.White, dot = Color.White, onClick = onSos)
+            } else {
+                Pill("Tidak ada SOS", Color(0x29FFFFFF), Color.White)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, contentDescription = "Muat ulang inbox", tint = Color.White) }
+                Pill("Petugas · BKSDA", Color(0x29FFFFFF), Color.White)
+            }
         }
-        Column(Modifier.padding(start = 12.dp)) {
+        Column {
             Text("Inbox Petugas", style = MaterialTheme.typography.displaySmall, color = Color.White)
-            Text("Diurutkan menurut level triase", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD9EBD3))
+            Text("Diurutkan menurut level triase", style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Color(0xFFD9EBD3))
         }
-        Row(Modifier.padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Counter(reports.count { it.status in actionable }, "Perlu tindakan", Modifier.weight(1f))
-            Counter(reports.count { it.status == ReportStatus.VERIFIED }, "Terverifikasi", Modifier.weight(1f))
-            Counter(reports.count { it.status == ReportStatus.HANDLED }, "Ditugaskan", Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Counter(c.actionable, "Perlu tindakan", Modifier.weight(1f))
+            Counter(c.verified, "Terverifikasi", Modifier.weight(1f))
+            Counter(c.assigned, "Ditugaskan", Modifier.weight(1f))
         }
     }
 }
 
 @Composable
 private fun Counter(n: Int, label: String, modifier: Modifier) {
-    Column(modifier.background(Color(0x1FFFFFFF), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+    Column(modifier.background(Color(0x1FFFFFFF), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 9.dp)) {
         Text(n.toString(), style = MaterialTheme.typography.titleLarge, color = Color.White)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White)
+        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = Color.White)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InboxCard(r: Report, onStatus: (ReportStatus) -> Unit, modifier: Modifier = Modifier) {
+private fun SosCard(e: SosEvent, onMap: () -> Unit, onCall: (() -> Unit)?, onResolve: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(24.dp)).padding(14.dp),
+        modifier.fillMaxWidth().background(SiagaTheme.status.daruratTint, RoundedCornerShape(24.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            RiskBadge(r.riskLevel)
-            Text("${formatRelative(r.occurredAtMillis)} · ${r.displayCode}", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+            Pill("SOS", SiagaTheme.status.darurat, Color.White, dot = Color.White)
+            Text(formatRelative(e.createdAtMillis), style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
-        Text("${r.title} — ${r.eventType.label.lowercase()}", style = MaterialTheme.typography.titleMedium)
-        Text("Alasan: ${r.riskReason}", style = MaterialTheme.typography.bodySmall, color = InkSubtle)
-        if (r.description.isNotBlank()) Text(r.description, style = MaterialTheme.typography.bodySmall, color = InkMuted)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            r.topSpecies?.let { TagChip("Saran AI: ${it.species} ${(it.confidence * 100).roundToInt()}%", TintLime, SiagaTheme.status.observasiText) }
-            val lat = r.animalLat ?: r.reporterLat
-            val lng = r.animalLng ?: r.reporterLng
-            TagChip("${formatCoord(lat)}, ${formatCoord(lng)}" + (r.uncertaintyM?.let { " · ±${it.roundToInt()} m" } ?: ""), SurfaceMuted)
-        }
-        if (r.status in actionable) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(
-                    onClick = { onStatus(ReportStatus.VERIFIED) }, modifier = Modifier.weight(1f).height(48.dp), shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = ActionPink),
-                ) { Text("Verifikasi", style = MaterialTheme.typography.labelMedium) }
-                Button(
-                    onClick = { onStatus(ReportStatus.HANDLED) }, modifier = Modifier.weight(1f).height(48.dp), shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Ink),
-                ) { Text("Tugaskan", style = MaterialTheme.typography.labelMedium) }
-                OutlinedButton(onClick = { onStatus(ReportStatus.REJECTED) }, modifier = Modifier.weight(1f).height(48.dp), shape = CircleShape) {
-                    Text("Tolak", style = MaterialTheme.typography.labelMedium, color = Ink)
-                }
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth().background(SurfaceMuted, CircleShape).padding(start = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(r.status.label, style = MaterialTheme.typography.labelMedium)
-                val next = when (r.status) {
-                    ReportStatus.VERIFIED -> ReportStatus.HANDLED to "Tugaskan"
-                    ReportStatus.HANDLED -> ReportStatus.CLOSED to "Selesaikan"
-                    ReportStatus.REJECTED, ReportStatus.CLOSED -> ReportStatus.RECEIVED to "Buka lagi"
-                    else -> null
-                }
-                next?.let { (status, label) ->
-                    TextButton(onClick = { onStatus(status) }, modifier = Modifier.height(48.dp)) { Text(label, color = PinkDeep) }
-                }
-            }
+        Text("${e.userName ?: "Warga"} meminta bantuan", style = MaterialTheme.typography.titleMedium, color = SiagaTheme.status.daruratText)
+        Text(
+            "Lokasi ${"%.4f".format(java.util.Locale.US, e.lat)}, ${"%.4f".format(java.util.Locale.US, e.lng)}" +
+                (e.accuracyM?.let { " · ±${it.toInt()} m" } ?: "") + (e.userPhone?.let { " · $it" } ?: ""),
+            style = MaterialTheme.typography.bodySmall, color = Ink,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ActionButton("Lihat peta", SiagaTheme.status.darurat, Color.White, onMap, Modifier.weight(1f))
+            if (onCall != null) ActionButton("Telepon", Ink, Color.White, onCall, Modifier.weight(1f))
+            OutlineAction("Ditangani", onResolve, Modifier.weight(1f))
         }
     }
 }

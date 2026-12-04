@@ -44,6 +44,9 @@ object ImageCompressor {
         return out
     }
 
+    /** Foto sudah dikompres ≤ 500 KB saat diambil; null bila tidak bisa dibaca. */
+    fun readBytes(file: File): ByteArray? = runCatching { file.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() }
+
     fun toBase64(file: File): String? = runCatching {
         Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
     }.getOrNull()

@@ -140,7 +140,9 @@ fun OfficerDetailScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val animal = r.animalGroup.toAnimal()
                         Box(Modifier.size(104.dp).clip(RoundedCornerShape(20.dp)).background(animal.tint), contentAlignment = Alignment.BottomCenter) {
-                            val photo = r.mediaPaths.firstOrNull()?.let { File(it) }?.takeIf { it.exists() }
+                            val photo: Any? = r.mediaPaths.firstOrNull()?.let { path ->
+                                if (path.startsWith("http")) path else File(path).takeIf { it.exists() }
+                            }
                             if (photo != null) {
                                 AsyncImage(model = photo, contentDescription = "Foto bukti dari pelapor", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             } else {
@@ -148,7 +150,7 @@ fun OfficerDetailScreen(
                             }
                         }
                         Column(Modifier.weight(1f).selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val options = r.speciesAi.map { it.species to "${(it.confidence * 100).roundToInt()}%" }
+                            val options = r.speciesAi.map { it.species to if (it.isManual) "Manual" else "${(it.confidence * 100).roundToInt()}%" }
                                 .ifEmpty { listOfNotNull(r.animalGroup?.let { it.label to "" }) } + listOf(OfficerDetailViewModel.UNIDENTIFIED to "")
                             options.forEach { (name, pct) ->
                                 val on = name == selectedSpecies || (selectedSpecies == null && name == OfficerDetailViewModel.UNIDENTIFIED)
@@ -167,7 +169,7 @@ fun OfficerDetailScreen(
                         }
                     }
                     Text(
-                        if (decidable) "Saran AI. Pilih spesies final sebelum verifikasi." else "Spesies final: ${r.speciesVerified ?: r.speciesName ?: "tidak teridentifikasi"}",
+                        if (decidable) "Saran AI / input pelapor. Pilih spesies final sebelum verifikasi." else "Spesies final: ${r.speciesVerified ?: r.speciesName ?: "tidak teridentifikasi"}",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = InkMuted,
                     )
                     SectionTitle("Lokasi dari sensor")

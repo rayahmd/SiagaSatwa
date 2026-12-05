@@ -64,23 +64,45 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
     val citizenBar = route in Routes.tabRoutes
     val officerBar = route in Routes.officerTabRoutes
 
-    fun goTab(target: String) = nav.navigate(target) {
-        popUpTo(Routes.HOME) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
-
-    /** [restore] = kembalikan posisi gulir tab; dimatikan saat membuka peta dengan fokus/filter baru. */
-    fun goOfficerTab(target: String, restore: Boolean = true) = nav.navigate(target) {
-        popUpTo(Routes.INBOX) { saveState = restore }
-        launchSingleTop = true
-        restoreState = restore
-    }
-
     /** Pindah ke [target] dan hapus seluruh riwayat (setelah login/keluar). */
     fun replaceAll(target: String) = nav.navigate(target) {
         popUpTo(nav.graph.id) { inclusive = true }
         launchSingleTop = true
+    }
+
+    fun goTab(target: String) {
+        if (target == Routes.HOME) {
+            if (!nav.popBackStack(Routes.HOME, inclusive = false)) replaceAll(Routes.HOME)
+            return
+        }
+        nav.navigate(target) {
+            popUpTo(Routes.HOME) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    /** Kembali langsung ke Inbox petugas (membersihkan tab/layar di atasnya agar tidak pernah macet). */
+    fun goOfficerInbox() {
+        if (!nav.popBackStack(Routes.INBOX, inclusive = false)) {
+            replaceAll(Routes.INBOX)
+        }
+    }
+
+    /** Pindah tab petugas tanpa menyimpan sub-stack usang (mencegah konflik saveState pada Peta berparameter). */
+    fun goOfficerTab(target: String) {
+        if (target == Routes.INBOX) {
+            goOfficerInbox()
+            return
+        }
+        nav.navigate(target) {
+            popUpTo(Routes.INBOX) {
+                inclusive = false
+                saveState = false
+            }
+            launchSingleTop = true
+            restoreState = false
+        }
     }
 
     fun afterSignIn(user: UserAccount, onboardingDone: Boolean) = replaceAll(
@@ -109,7 +131,7 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                         Routes.OFFICER_MAP -> OfficerTab.MAP
                         else -> OfficerTab.ACCOUNT
                     },
-                    onInbox = { goOfficerTab(Routes.INBOX) },
+                    onInbox = { goOfficerInbox() },
                     onMap = { goOfficerTab(Routes.officerMap()) },
                     onAccount = { goOfficerTab(Routes.OFFICER_ACCOUNT) },
                 )
@@ -178,7 +200,14 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                     )
                 }
                 composable(Routes.CAPTURE) {
-                    CaptureScreen(onClose = { nav.popBackStack() }, onCaptured = { nav.popBackStack() })
+                    CaptureScreen(
+                        onClose = { nav.popBackStack() },
+                        onCaptured = {
+                            nav.navigate(Routes.AI) {
+                                popUpTo(Routes.CAPTURE) { inclusive = true }
+                            }
+                        },
+                    )
                 }
                 composable(Routes.BIDIK) {
                     BidikScreen(onClose = { nav.popBackStack() }, onDone = { nav.popBackStack() })
@@ -204,7 +233,7 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                 composable(Routes.INBOX) {
                     InboxScreen(
                         mapsEnabled = mapsEnabled,
-                        onOpenMap = { filter, focus -> goOfficerTab(Routes.officerMap(filter, focus), restore = filter == null && focus == null) },
+                        onOpenMap = { filter, focus -> goOfficerTab(Routes.officerMap(filter, focus)) },
                         onOpenReport = { nav.navigate(Routes.officerDetail(it)) },
                         onAssign = { nav.navigate(Routes.assign(it)) },
                     )
@@ -224,16 +253,16 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                 }
                 composable(Routes.OFFICER_DETAIL, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
                     OfficerDetailScreen(
-                        onBack = { nav.popBackStack() },
-                        onOpenMap = { goOfficerTab(Routes.officerMap(focus = it), restore = false) },
+                        onBack = { if (!nav.popBackStack()) goOfficerInbox() },
+                        onOpenMap = { goOfficerTab(Routes.officerMap(focus = it)) },
                         onAssign = { nav.navigate(Routes.assign(it)) },
                     )
                 }
                 composable(Routes.ASSIGN, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
                     AssignScreen(
-                        onBack = { nav.popBackStack() },
-                        onOpenMap = { goOfficerTab(Routes.officerMap(focus = it), restore = false) },
-                        onInbox = { goOfficerTab(Routes.INBOX) },
+                        onBack = { if (!nav.popBackStack()) goOfficerInbox() },
+                        onOpenMap = { goOfficerTab(Routes.officerMap(focus = it)) },
+                        onInbox = { goOfficerInbox() },
                     )
                 }
                 composable(Routes.OFFICER_ACCOUNT) {

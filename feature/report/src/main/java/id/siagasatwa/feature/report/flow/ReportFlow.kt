@@ -3,7 +3,7 @@ package id.siagasatwa.feature.report.flow
 import id.siagasatwa.core.ai.AiInput
 import id.siagasatwa.core.ai.AiOutcome
 import id.siagasatwa.core.ai.AiRepository
-import id.siagasatwa.core.data.domain.Regions
+import id.siagasatwa.core.ai.RegionSpecies
 import id.siagasatwa.core.data.repository.ReportRepository
 import id.siagasatwa.core.location.GeoMath
 import id.siagasatwa.core.location.LocationProvider
@@ -78,7 +78,16 @@ class ReportFlow @Inject constructor(
 
     /** Foto baru → satu panggilan LLM (AI-1 + AI-8). Offline → ditunda, draf dari template. */
     fun onPhotoCaptured(path: String, orientation: Triple<Double, Double, Double>?) {
-        _draft.update { it.copy(photoPath = path, photoOrientation = orientation, aiRunning = true, aiCandidates = emptyList(), selectedCandidate = 0) }
+        _draft.update {
+            it.copy(
+                photoPath = path,
+                photoOrientation = orientation,
+                aiRunning = true,
+                aiCandidates = emptyList(),
+                selectedCandidate = 0,
+                manualSpecies = null,
+            )
+        }
         _aiNotice.value = null
         aiJob?.cancel()
         aiJob = scope.launch {
@@ -89,7 +98,7 @@ class ReportFlow @Inject constructor(
                     photoPath = path,
                     lat = loc.lat,
                     lng = loc.lng,
-                    regionId = Regions.DEMO.id,
+                    regionId = RegionSpecies.DEFAULT_REGION,
                     group = d.animalGroup,
                     count = d.count,
                     urgency = d.userUrgency,
@@ -132,7 +141,40 @@ class ReportFlow @Inject constructor(
         val newDescription = if (d.descriptionSource == DescriptionSource.AI_DRAFT && previous != null) {
             d.description.replace(previous.species.lowercase(), chosen.species.lowercase(), ignoreCase = true)
         } else d.description
-        d.copy(selectedCandidate = index, description = newDescription)
+        d.copy(selectedCandidate = index, manualSpecies = null, description = newDescription)
+    }
+
+    /** Simpan nama satwa manual (dari layar Hasil AI saat tidak cocok, atau langsung di form Lapor). */
+    fun setManualSpecies(rawName: String, updateDraftFromTemplate: Boolean = true) = _draft.update { d ->
+        val candidate = RegionSpecies.toManualCandidate(rawName)
+        val shouldReplaceDraft = updateDraftFromTemplate && candidate != null &&
+            (d.description.isBlank() || d.descriptionSource == DescriptionSource.AI_DRAFT)
+        val newDescription = if (shouldReplaceDraft) {
+            ai.templateDraft(
+                d.count,
+                candidate!!.species.lowercase(),
+                d.aim?.distanceM,
+                d.aim?.azimuthTrueDeg?.let { GeoMath.cardinal(it) },
+            )
+        } else d.description
+        val newSource = if (shouldReplaceDraft) DescriptionSource.MANUAL else d.descriptionSource
+        d.copy(manualSpecies = candidate, description = newDescription, descriptionSource = newSource)
+    }
+
+    /** Lewati spesies AI maupun manual (kembali ke form Lapor tanpa nama spesies). */
+    fun clearSpeciesSelection() {
+        aiJob?.cancel()
+        _draft.update { d ->
+            val clearDraft = d.descriptionSource == DescriptionSource.AI_DRAFT
+            d.copy(
+                aiRunning = false,
+                aiCandidates = emptyList(),
+                selectedCandidate = 0,
+                manualSpecies = null,
+                description = if (clearDraft) "" else d.description,
+                descriptionSource = if (clearDraft) DescriptionSource.MANUAL else d.descriptionSource,
+            )
+        }
     }
 
     suspend fun submit(): Report {

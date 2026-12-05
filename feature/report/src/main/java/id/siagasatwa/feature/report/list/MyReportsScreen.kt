@@ -26,13 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import coil.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import id.siagasatwa.core.data.local.UserPreferences
 import id.siagasatwa.core.data.repository.ReportRepository
 import id.siagasatwa.core.model.Report
@@ -109,14 +112,17 @@ fun ReportRow(r: Report, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val animal = r.animalGroup.toAnimal()
+        val photoModel: Any? = r.mediaPaths.firstOrNull()?.let { path ->
+            if (path.startsWith("http")) path else File(path).takeIf { it.exists() }
+        }
         Box(
-            Modifier.size(84.dp).background(if (r.status == ReportStatus.REJECTED) SurfaceMuted else animal.tint, RoundedCornerShape(22.dp)),
+            Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).background(if (r.status == ReportStatus.REJECTED) SurfaceMuted else animal.tint),
             contentAlignment = if (r.status == ReportStatus.REJECTED) Alignment.Center else Alignment.BottomCenter,
         ) {
-            if (r.status == ReportStatus.REJECTED) {
-                Icon(Icons.Rounded.Close, contentDescription = null, tint = InkMuted, modifier = Modifier.size(36.dp))
-            } else {
-                AnimalIllustration(animal, Modifier.size(76.dp, 62.dp))
+            when {
+                r.status == ReportStatus.REJECTED -> Icon(Icons.Rounded.Close, contentDescription = null, tint = InkMuted, modifier = Modifier.size(36.dp))
+                photoModel != null -> AsyncImage(model = photoModel, contentDescription = "Foto laporan", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else -> AnimalIllustration(animal, Modifier.size(76.dp, 62.dp))
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

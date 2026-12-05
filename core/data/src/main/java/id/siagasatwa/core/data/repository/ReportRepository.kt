@@ -17,6 +17,7 @@ import id.siagasatwa.core.data.sync.SyncScheduler
 import id.siagasatwa.core.location.GeoMath
 import id.siagasatwa.core.model.Assignment
 import id.siagasatwa.core.model.DistanceMethod
+import id.siagasatwa.core.model.EventType
 import id.siagasatwa.core.model.GeoPoint
 import id.siagasatwa.core.model.Report
 import id.siagasatwa.core.model.ReportDraft
@@ -99,23 +100,32 @@ class DefaultReportRepository @Inject constructor(
         val eventType = requireNotNull(draft.eventType) { "Jenis kejadian wajib dipilih" }
         val now = System.currentTimeMillis()
         val seq = dao.countSince(DisplayCode.startOfDay(now)) + 1
-        val candidates = draft.aiCandidates.let { list ->
-            val chosen = list.getOrNull(draft.selectedCandidate)
-            if (chosen == null) list else listOf(chosen) + (list - chosen)
-        }
+        val candidates = draft.manualSpecies?.let { listOf(it) }
+            ?: draft.aiCandidates.let { list ->
+                val chosen = list.getOrNull(draft.selectedCandidate)
+                if (chosen == null) list else listOf(chosen) + (list - chosen)
+            }
         val aim = draft.aim
         val region = Regions.DEMO
         val targetLat = aim?.animalLat ?: location.lat
         val targetLng = aim?.animalLng ?: location.lng
+        val distanceToSettlementM = when {
+            aim != null -> aim.distanceM
+            eventType == EventType.CROP_RAID || eventType == EventType.PROPERTY_DAMAGE -> 0.0
+            else -> null
+        }
         val triage = TriageRules.evaluate(
             userUrgency = draft.userUrgency,
             eventType = eventType,
             species = candidates.firstOrNull()?.species,
             isProtected = candidates.firstOrNull()?.isProtected == true,
-            distanceToSettlementM = GeoMath.haversineM(targetLat, targetLng, region.settlementLat, region.settlementLng),
+            distanceToSettlementM = distanceToSettlementM,
         )
         val user = prefs.currentUserId.first()?.let { users.get(it) }
         val anonymous = prefs.settings.first().anonymous
+        val locLabel = user?.domicile?.takeIf { it.isNotBlank() }
+            ?: if (location.isDemo) region.name
+            else "${"%.4f".format(java.util.Locale.US, targetLat)}, ${"%.4f".format(java.util.Locale.US, targetLng)}"
         val report = Report(
             id = UUID.randomUUID().toString(),
             displayCode = DisplayCode.generate(now, seq),
@@ -148,7 +158,7 @@ class DefaultReportRepository @Inject constructor(
             status = ReportStatus.SUBMITTED,
             confirmationsCount = 0,
             syncState = SyncState.PENDING,
-            locationLabel = region.name,
+            locationLabel = locLabel,
             reporterName = if (anonymous) null else user?.name,
             reporterPhone = if (anonymous) null else user?.phone?.ifBlank { null },
         )

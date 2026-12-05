@@ -183,7 +183,10 @@ private fun ReportSheet(r: Report, me: GeoPoint?, onClose: () -> Unit, onOpen: (
         }
         Text("${r.title} — ${r.eventType.label.lowercase()}", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            r.topSpecies?.let { TagChip("Saran AI: ${it.species} ${(it.confidence * 100).roundToInt()}%", TintLime, SiagaTheme.status.observasiText) }
+            r.topSpecies?.let {
+                val label = if (it.isManual) "Manual: ${it.species}" else "Saran AI: ${it.species} ${(it.confidence * 100).roundToInt()}%"
+                TagChip(label, TintLime, SiagaTheme.status.observasiText)
+            }
             TagChip(
                 listOfNotNull(distanceLabel(me, r.bestLat, r.bestLng), r.uncertaintyM?.let { "±${it.roundToInt()} m" }).joinToString(" · ").ifBlank { r.locationLabel },
                 SurfaceMuted,

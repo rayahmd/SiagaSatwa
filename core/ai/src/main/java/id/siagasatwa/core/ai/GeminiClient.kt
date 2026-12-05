@@ -10,7 +10,6 @@ import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
-import id.siagasatwa.core.model.SpeciesCandidate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,7 +20,7 @@ class AiQuotaException(cause: Throwable) : Exception(cause)
 interface VisionLlm {
     /** true bila Firebase terpasang (app/google-services.json ada). */
     val isAvailable: Boolean
-    suspend fun generate(jpeg: ByteArray, prompt: String, allowed: List<SpeciesCandidate>): String?
+    suspend fun generate(jpeg: ByteArray, prompt: String): String?
 }
 
 /**
@@ -35,14 +34,16 @@ class FirebaseGemini @Inject constructor(
 
     override val isAvailable: Boolean get() = FirebaseApp.getApps(context).isNotEmpty()
 
-    override suspend fun generate(jpeg: ByteArray, prompt: String, allowed: List<SpeciesCandidate>): String? {
+    override suspend fun generate(jpeg: ByteArray, prompt: String): String? {
         val schema = Schema.obj(
             mapOf(
                 "candidates" to Schema.array(
                     Schema.obj(
                         mapOf(
-                            "species" to Schema.enumeration(allowed.map { it.species }),
+                            "species" to Schema.string(),
+                            "scientificName" to Schema.string(),
                             "confidence" to Schema.float(),
+                            "isProtected" to Schema.boolean(),
                         ),
                     ),
                 ),

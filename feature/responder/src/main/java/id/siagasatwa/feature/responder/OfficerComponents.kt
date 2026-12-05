@@ -186,7 +186,10 @@ fun InboxCard(
             style = MaterialTheme.typography.bodySmall, color = InkSubtle,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            r.topSpecies?.let { TagChip("Saran AI: ${it.species} ${(it.confidence * 100).roundToInt()}%", TintLime, SiagaTheme.status.observasiText) }
+            r.topSpecies?.let {
+                val label = if (it.isManual) "Manual: ${it.species}" else "Saran AI: ${it.species} ${(it.confidence * 100).roundToInt()}%"
+                TagChip(label, TintLime, SiagaTheme.status.observasiText)
+            }
             TagChip(
                 (r.uncertaintyM ?: r.gpsAccuracyM?.toDouble())?.let { "±${it.roundToInt()} m · " }.orEmpty() + r.locationLabel.removePrefix("Kec. "),
                 SurfaceMuted,

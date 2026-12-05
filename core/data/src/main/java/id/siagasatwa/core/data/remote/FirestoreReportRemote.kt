@@ -66,7 +66,7 @@ class FirestoreReportRemote(
             "eventType" to report.eventType.name,
             "animalGroup" to report.animalGroup?.name,
             "speciesAi" to report.speciesAi.map {
-                mapOf("species" to it.species, "scientificName" to it.scientificName, "confidence" to it.confidence, "isProtected" to it.isProtected)
+                mapOf("species" to it.species, "scientificName" to it.scientificName, "confidence" to it.confidence, "isProtected" to it.isProtected, "isManual" to it.isManual)
             },
             "count" to report.count,
             "occurredAt" to report.occurredAtMillis,
@@ -200,6 +200,7 @@ class FirestoreReportRemote(
                 scientificName = it["scientificName"] as? String ?: "",
                 confidence = (it["confidence"] as? Number)?.toFloat() ?: 0f,
                 isProtected = it["isProtected"] as? Boolean ?: false,
+                isManual = it["isManual"] as? Boolean ?: false,
             )
         }
         return Report(

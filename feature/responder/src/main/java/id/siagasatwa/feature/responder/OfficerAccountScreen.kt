@@ -70,7 +70,7 @@ fun OfficerAccountScreen(onLoggedOut: () -> Unit, viewModel: OfficerAccountViewM
                 Column {
                     Text(user?.name ?: "Petugas BKSDA", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = Color.White)
                     Text(
-                        listOfNotNull("Ruang kerja Way Kambas", user?.email).joinToString(" · "),
+                        listOfNotNull("Ruang kerja BKSDA", user?.email).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = TintSage,
                     )
                 }
@@ -79,7 +79,7 @@ fun OfficerAccountScreen(onLoggedOut: () -> Unit, viewModel: OfficerAccountViewM
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Akses petugas", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = Ink, modifier = Modifier.padding(top = 4.dp))
             Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(21.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Access("Wilayah kerja", "Way Kambas dan sekitarnya")
+                Access("Wilayah kerja", "Seluruh wilayah Indonesia")
                 HorizontalDivider(color = Color(0xFFE8EAE2))
                 Access("Penanganan laporan", "Verifikasi laporan dan tugaskan tim respons")
                 HorizontalDivider(color = Color(0xFFE8EAE2))

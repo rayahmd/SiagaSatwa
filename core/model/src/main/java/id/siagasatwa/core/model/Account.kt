@@ -27,7 +27,7 @@ enum class ResponseTeam(
     val detail: String,
     val etaMinutes: Int,
 ) {
-    VILLAGE("Tim Respon Desa Braja Selebah", "TR", "4 anggota siaga · 1,2 km", 6),
+    VILLAGE("Tim Respon Desa", "TR", "4 anggota siaga · 1,2 km", 6),
     ELEPHANT_UNIT("Unit Respon Gajah (mitra)", "UR", "5 orang + gajah jinak · 9 km", 25),
     BKSDA("Satgas Konflik Satwa BKSDA", "BK", "6 orang · 18 km", 35),
 }

@@ -102,19 +102,18 @@ class DefaultAiRepository @Inject constructor(
     private suspend fun identifyWithGemini(input: AiInput, fallback: String): AiOutcome {
         val jpeg = ImageCompressor.readBytes(File(input.photoPath))
             ?: return AiOutcome.Deferred(fallback, "Foto tidak bisa dibaca")
-        val allowed = RegionSpecies.forRegion(input.regionId)
-        val prompt = GeminiPrompt.build(input, allowed)
+        val prompt = GeminiPrompt.build(input)
         var offline = false
-        // Jawaban tidak valid dicoba ulang sekali, lalu kembali ke form manual.
+        // Jawaban tidak valid dicoba ulang sekali, lalu kembali ke input manual.
         for (attempt in 0 until 2) {
             try {
-                val raw = withTimeout(GEMINI_TIMEOUT_MS) { gemini.generate(jpeg, prompt, allowed) }
-                val parsed = GeminiPrompt.parse(raw, allowed)
+                val raw = withTimeout(GEMINI_TIMEOUT_MS) { gemini.generate(jpeg, prompt) }
+                val parsed = GeminiPrompt.parse(raw)
                 if (parsed != null) {
                     return AiOutcome.Success(parsed.candidates, parsed.draft.ifBlank { fallback }, isDemo = false)
                 }
             } catch (e: AiQuotaException) {
-                return AiOutcome.Deferred(fallback, "Kuota AI gratis hari ini habis. Pilih spesies secara manual.")
+                return AiOutcome.Deferred(fallback, "Kuota AI gratis hari ini habis. Masukkan spesies secara manual.")
             } catch (e: TimeoutCancellationException) {
                 offline = true
             } catch (e: CancellationException) {
@@ -125,7 +124,7 @@ class DefaultAiRepository @Inject constructor(
         }
         return AiOutcome.Deferred(
             fallback,
-            if (offline) "Tidak ada koneksi, pilih spesies secara manual" else "AI tidak yakin, pilih spesies secara manual",
+            if (offline) "Tidak ada koneksi, masukkan spesies secara manual" else "AI tidak yakin, masukkan spesies secara manual",
         )
     }
 
@@ -144,7 +143,7 @@ class DefaultAiRepository @Inject constructor(
 
 private const val GEMINI_TIMEOUT_MS = 25_000L
 
-/** Kandidat tiruan per kelompok, dibatasi spesies yang ada di wilayah demo (Lampung). */
+/** Kandidat tiruan per kelompok saat Firebase belum dipasang (mode demo). */
 internal object DemoCandidates {
     fun forGroup(group: AnimalGroup?): List<SpeciesCandidate> = when (group) {
         AnimalGroup.CARNIVORE -> listOf(

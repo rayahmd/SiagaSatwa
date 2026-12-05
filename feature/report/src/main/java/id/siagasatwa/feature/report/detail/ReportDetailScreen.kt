@@ -34,6 +34,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -41,7 +44,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import coil.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import id.siagasatwa.core.data.local.UserPreferences
 import id.siagasatwa.core.data.repository.ReportRepository
 import id.siagasatwa.core.model.ReportStatus
@@ -91,15 +96,31 @@ fun ReportDetailScreen(
     val following by viewModel.following.collectAsStateWithLifecycle()
     val r = report ?: return
     val animal = r.animalGroup.toAnimal()
+    val photoModel: Any? = r.mediaPaths.firstOrNull()?.let { path ->
+        if (path.startsWith("http")) path else File(path).takeIf { it.exists() }
+    }
 
-    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White)) {
+    Column(Modifier.fillMaxSize().background(Color.White)) {
         Box(Modifier.fillMaxWidth().height(300.dp)) {
-            Box(
-                Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.74f)
-                    .background(animal.tint, RoundedCornerShape(bottomStart = 40.dp)),
-            )
-            AnimalIllustration(animal, Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 12.dp).size(300.dp, 240.dp))
-            BackButton(onBack, Modifier.statusBarsPadding().padding(8.dp))
+            if (photoModel != null) {
+                AsyncImage(
+                    model = photoModel,
+                    contentDescription = "Foto bukti laporan",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+                        .background(animal.tint),
+                )
+                BackButton(onBack, Modifier.statusBarsPadding().padding(12.dp).background(Color.White, CircleShape))
+            } else {
+                Box(
+                    Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.74f)
+                        .background(animal.tint, RoundedCornerShape(bottomStart = 40.dp)),
+                )
+                AnimalIllustration(animal, Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 12.dp).size(300.dp, 240.dp))
+                BackButton(onBack, Modifier.statusBarsPadding().padding(8.dp))
+            }
             RiskBadge(r.riskLevel, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(20.dp))
         }
         Column(
@@ -113,7 +134,11 @@ fun ReportDetailScreen(
             Text(r.title, style = MaterialTheme.typography.headlineMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 r.topSpecies?.let {
-                    TagChip("Saran AI · ${(it.confidence * 100).roundToInt()}% yakin", TintLime, SiagaTheme.status.observasiText)
+                    TagChip(
+                        if (it.isManual) "Input manual pelapor" else "Saran AI · ${(it.confidence * 100).roundToInt()}% yakin",
+                        TintLime,
+                        SiagaTheme.status.observasiText,
+                    )
                     TagChip(if (it.isProtected) "Dilindungi" else "Tidak dilindungi", SurfaceMuted)
                 }
                 TagChip(r.status.label, TintPink, PinkDeep)

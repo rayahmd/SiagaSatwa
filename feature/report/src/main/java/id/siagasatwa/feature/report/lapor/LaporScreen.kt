@@ -44,8 +44,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -141,6 +143,9 @@ fun LaporScreen(
             EventSection(draft.eventType, viewModel::setEvent)
             EvidenceSection(draft, aiNotice, onOpenCamera, viewModel::removePhoto, onOpenAiResult, onVideo = { notYet("Video") }, onAudio = { notYet("Rekaman suara") })
             GroupSection(draft.animalGroup, viewModel::setGroup)
+            if (draft.photoPath == null) {
+                ManualSpeciesSection(draft.manualSpecies?.species.orEmpty(), viewModel::setManualSpecies)
+            }
             UrgencySection(draft, viewModel::setUrgency)
             CountSection(draft.count, viewModel::changeCount)
             LocationSection(location, draft, onOpenBidik)
@@ -245,18 +250,36 @@ private fun EvidenceSection(
                                 Text("Mengidentifikasi satwa…", style = MaterialTheme.typography.labelMedium)
                             }
                         }
-                        draft.selectedSpecies != null -> {
-                            TagChip("SARAN AI", Color.White, SiagaTheme.status.observasiText)
-                            val s = draft.selectedSpecies!!
-                            Text("${s.species} · ${(s.confidence * 100).roundToInt()}%", style = MaterialTheme.typography.titleSmall)
+                        draft.manualSpecies != null -> {
+                            TagChip("INPUT MANUAL", Color.White, PinkDeep)
+                            Text(draft.manualSpecies!!.species, style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Lihat ${draft.aiCandidates.size} kandidat",
+                                "Ubah spesies",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = PinkDeep,
                                 modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAi).padding(vertical = 4.dp),
                             )
                         }
-                        else -> Text("Foto tersimpan", style = MaterialTheme.typography.titleSmall)
+                        draft.selectedSpecies != null -> {
+                            TagChip("SARAN AI", Color.White, SiagaTheme.status.observasiText)
+                            val s = draft.selectedSpecies!!
+                            Text("${s.species} · ${(s.confidence * 100).roundToInt()}%", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Lihat ${draft.aiCandidates.size} kandidat / ganti",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PinkDeep,
+                                modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAi).padding(vertical = 4.dp),
+                            )
+                        }
+                        else -> {
+                            Text("Foto tersimpan", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Isi nama satwa manual",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PinkDeep,
+                                modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAi).padding(vertical = 4.dp),
+                            )
+                        }
                     }
                     aiNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = InkSubtle) }
                 }
@@ -310,6 +333,35 @@ private fun GroupSection(selected: AnimalGroup?, onSelect: (AnimalGroup) -> Unit
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ManualSpeciesSection(value: String, onChange: (String) -> Unit) {
+    var input by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (value.isEmpty() && input.isNotBlank()) input = ""
+        else if (value.isNotEmpty() && !input.trim().equals(value, ignoreCase = true)) input = value
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle("Nama satwa", "(opsional)")
+        OutlinedTextField(
+            value = input,
+            onValueChange = {
+                input = it
+                onChange(it)
+            },
+            placeholder = { Text("Contoh: Biawak, Ular kobra, Monyet") },
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = SurfaceMuted,
+                focusedContainerColor = SurfaceMuted,
+                unfocusedBorderColor = Color.Transparent,
+                focusedBorderColor = ActionPink,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

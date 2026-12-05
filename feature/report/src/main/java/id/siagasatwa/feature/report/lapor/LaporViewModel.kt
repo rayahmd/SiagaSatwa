@@ -33,6 +33,7 @@ class LaporViewModel @Inject constructor(private val flow: ReportFlow) : ViewMod
     fun setUrgency(r: RiskLevel) = flow.update { it.copy(userUrgency = r) }
     fun changeCount(delta: Int) = flow.update { it.copy(count = (it.count + delta).coerceIn(1, 99)) }
     fun setDescription(text: String) = flow.setDescription(text)
+    fun setManualSpecies(name: String) = flow.setManualSpecies(name, updateDraftFromTemplate = false)
     fun removePhoto() = flow.removePhoto()
     fun refreshLocation() = flow.refreshLocation()
 

@@ -36,13 +36,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import coil.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import id.siagasatwa.core.data.domain.Regions
 import id.siagasatwa.core.data.auth.AuthRepository
 import id.siagasatwa.core.data.local.UserPreferences
@@ -128,7 +131,7 @@ fun HomeScreen(
         }
         Column(Modifier.padding(horizontal = 20.dp)) {
             Text(
-                "Halo, ${user?.firstName ?: "warga ${Regions.DEMO.name.removePrefix("Kec. ")}"}",
+                "Halo, ${user?.firstName ?: "warga"}",
                 style = MaterialTheme.typography.bodySmall, color = InkMuted,
             )
             Text("Lihat satwa\nliar hari ini?", style = MaterialTheme.typography.displaySmall)
@@ -187,13 +190,20 @@ private val steps = listOf(ReportStatus.RECEIVED, ReportStatus.VERIFIED, ReportS
 @Composable
 private fun LatestCard(r: Report, onClick: () -> Unit) {
     val animal = r.animalGroup.toAnimal()
+    val photoModel: Any? = r.mediaPaths.firstOrNull()?.let { path ->
+        if (path.startsWith("http")) path else File(path).takeIf { it.exists() }
+    }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(animal.tint).clickable(role = Role.Button, onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(64.dp).background(Color.White, RoundedCornerShape(18.dp)), contentAlignment = Alignment.BottomCenter) {
-            AnimalIllustration(animal, Modifier.size(64.dp, 52.dp))
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Color.White), contentAlignment = Alignment.BottomCenter) {
+            if (photoModel != null) {
+                AsyncImage(model = photoModel, contentDescription = "Foto laporan", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                AnimalIllustration(animal, Modifier.size(64.dp, 52.dp))
+            }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(r.title, style = MaterialTheme.typography.titleSmall)

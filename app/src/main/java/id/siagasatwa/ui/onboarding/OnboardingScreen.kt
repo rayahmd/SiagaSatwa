@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Place
@@ -66,7 +65,6 @@ import id.siagasatwa.core.ui.theme.SurfaceMuted
 import id.siagasatwa.core.ui.theme.TintLime
 import id.siagasatwa.core.ui.theme.TintPeach
 import id.siagasatwa.core.ui.theme.TintPink
-import id.siagasatwa.core.ui.theme.TintSage
 import javax.inject.Inject
 
 @HiltViewModel
@@ -93,10 +91,9 @@ fun OnboardingScreen(onCitizen: () -> Unit, onOfficer: () -> Unit, viewModel: On
             if (Build.VERSION.SDK_INT >= 33) {
                 add(Perm("Notifikasi", "Peringatan satwa dan status laporan.", Icons.Rounded.Notifications, TintPeach, listOf(Manifest.permission.POST_NOTIFICATIONS)))
             }
-            add(Perm("Mikrofon", "Opsional, untuk rekaman suara.", Icons.Rounded.Mic, TintSage, listOf(Manifest.permission.RECORD_AUDIO)))
         }
     }
-    val enabled = remember { mutableStateListOf(*perms.map { it.name != "Mikrofon" }.toTypedArray()) }
+    val enabled = remember { mutableStateListOf(*perms.map { true }.toTypedArray()) }
     var consent by remember { mutableStateOf(false) }
     var anonymous by remember { mutableStateOf(false) }
     var officerDialog by remember { mutableStateOf(false) }

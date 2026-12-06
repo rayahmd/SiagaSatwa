@@ -27,10 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,7 +44,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +80,6 @@ import id.siagasatwa.core.ui.theme.SiagaTheme
 import id.siagasatwa.core.ui.theme.SurfaceMuted
 import id.siagasatwa.core.ui.theme.TintLime
 import id.siagasatwa.core.ui.theme.TintPink
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -101,12 +97,10 @@ fun LaporScreen(
     val submitting by viewModel.submitting.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(error) {
         error?.let { snackbar.showSnackbar(it); viewModel.clearError() }
     }
-    fun notYet(feature: String) = scope.launch { snackbar.showSnackbar("$feature belum tersedia di MVP ini") }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -141,7 +135,7 @@ fun LaporScreen(
         ) {
             Header(onBack, location)
             EventSection(draft.eventType, viewModel::setEvent)
-            EvidenceSection(draft, aiNotice, onOpenCamera, viewModel::removePhoto, onOpenAiResult, onVideo = { notYet("Video") }, onAudio = { notYet("Rekaman suara") })
+            EvidenceSection(draft, aiNotice, onOpenCamera, viewModel::removePhoto, onOpenAiResult)
             GroupSection(draft.animalGroup, viewModel::setGroup)
             if (draft.photoPath == null) {
                 ManualSpeciesSection(draft.manualSpecies?.species.orEmpty(), viewModel::setManualSpecies)
@@ -218,17 +212,11 @@ private fun EvidenceSection(
     onCamera: () -> Unit,
     onRemove: () -> Unit,
     onOpenAi: () -> Unit,
-    onVideo: () -> Unit,
-    onAudio: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle("Bukti", "(opsional)")
         if (draft.photoPath == null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MediaTile("Foto", Icons.Rounded.PhotoCamera, highlighted = true, onClick = onCamera, modifier = Modifier.weight(1f))
-                MediaTile("Video ≤ 30 dtk", Icons.Rounded.Videocam, onClick = onVideo, modifier = Modifier.weight(1f))
-                MediaTile("Suara", Icons.Rounded.Mic, onClick = onAudio, modifier = Modifier.weight(1f))
-            }
+            MediaTile("Ambil foto", Icons.Rounded.PhotoCamera, highlighted = true, onClick = onCamera, modifier = Modifier.fillMaxWidth())
             Text("Laporan tanpa foto tetap diproses sama pentingnya.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         } else {
             Row(

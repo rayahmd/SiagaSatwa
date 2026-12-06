@@ -68,7 +68,7 @@ class FullFlowTest {
         )
         shadowOf(app).grantPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.CAMERA, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA, Manifest.permission.POST_NOTIFICATIONS,
         )
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }

@@ -37,15 +37,20 @@ import id.siagasatwa.ui.nav.Routes
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class SplashViewModel @Inject constructor(prefs: UserPreferences, auth: AuthRepository) : ViewModel() {
+    init {
+        viewModelScope.launch { auth.refreshCurrentUserRole() }
+    }
     /** Tujuan setelah MULAI: login dulu; lalu izin (sekali per ponsel), Beranda (warga) atau Inbox (petugas). */
     val next = combine(prefs.settings, auth.currentUser) { settings, user ->
         when {
             user == null -> Routes.LOGIN
             user.isOfficer -> Routes.INBOX
+            user.isTeam -> Routes.TEAM_TASKS
             !settings.onboardingDone -> Routes.ONBOARDING
             else -> Routes.HOME
         }

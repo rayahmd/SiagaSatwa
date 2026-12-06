@@ -34,6 +34,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(project(":core:model"))
     implementation(project(":core:ui"))
-    implementation(libs.maps.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.maplibre)
     testImplementation(libs.junit)
 }

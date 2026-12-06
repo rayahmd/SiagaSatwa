@@ -28,9 +28,10 @@ data class UserEntity(
     val role: UserRole,
     val provider: AuthProvider,
     val createdAt: Long,
+    val teamId: String? = null,
 )
 
-fun UserEntity.toModel() = UserAccount(id, name, email, phone, domicile, role, provider, createdAt)
+fun UserEntity.toModel() = UserAccount(id, name, email, phone, domicile, role, provider, createdAt, teamId)
 
 @Dao
 interface UserDao {

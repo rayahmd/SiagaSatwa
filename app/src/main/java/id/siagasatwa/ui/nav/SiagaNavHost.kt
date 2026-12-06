@@ -45,6 +45,12 @@ import id.siagasatwa.feature.responder.OfficerBottomBar
 import id.siagasatwa.feature.responder.OfficerDetailScreen
 import id.siagasatwa.feature.responder.OfficerMapScreen
 import id.siagasatwa.feature.responder.OfficerTab
+import id.siagasatwa.feature.responder.TeamAccountScreen
+import id.siagasatwa.feature.responder.TeamBottomBar
+import id.siagasatwa.feature.responder.TeamMapScreen
+import id.siagasatwa.feature.responder.TeamTab
+import id.siagasatwa.feature.responder.TeamTaskDetailScreen
+import id.siagasatwa.feature.responder.TeamTasksScreen
 import id.siagasatwa.feature.safety.GuideScreen
 import id.siagasatwa.feature.safety.SosScreen
 import id.siagasatwa.ui.home.HomeScreen
@@ -63,6 +69,7 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
     val route = entry?.destination?.route
     val citizenBar = route in Routes.tabRoutes
     val officerBar = route in Routes.officerTabRoutes
+    val teamBar = route in Routes.teamTabRoutes
 
     /** Pindah ke [target] dan hapus seluruh riwayat (setelah login/keluar). */
     fun replaceAll(target: String) = nav.navigate(target) {
@@ -105,9 +112,31 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
         }
     }
 
+    fun goTeamTasks() {
+        if (!nav.popBackStack(Routes.TEAM_TASKS, inclusive = false)) {
+            replaceAll(Routes.TEAM_TASKS)
+        }
+    }
+
+    fun goTeamTab(target: String) {
+        if (target == Routes.TEAM_TASKS) {
+            goTeamTasks()
+            return
+        }
+        nav.navigate(target) {
+            popUpTo(Routes.TEAM_TASKS) {
+                inclusive = false
+                saveState = false
+            }
+            launchSingleTop = true
+            restoreState = false
+        }
+    }
+
     fun afterSignIn(user: UserAccount, onboardingDone: Boolean) = replaceAll(
         when {
             user.isOfficer -> Routes.INBOX
+            user.isTeam -> Routes.TEAM_TASKS
             !onboardingDone -> Routes.ONBOARDING
             else -> Routes.HOME
         },
@@ -135,10 +164,20 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                     onMap = { goOfficerTab(Routes.officerMap()) },
                     onAccount = { goOfficerTab(Routes.OFFICER_ACCOUNT) },
                 )
+                teamBar -> TeamBottomBar(
+                    current = when (route) {
+                        Routes.TEAM_TASKS -> TeamTab.TASKS
+                        Routes.TEAM_MAP -> TeamTab.MAP
+                        else -> TeamTab.ACCOUNT
+                    },
+                    onTasks = { goTeamTasks() },
+                    onMap = { goTeamTab(Routes.teamMap()) },
+                    onAccount = { goTeamTab(Routes.TEAM_ACCOUNT) },
+                )
             }
         },
     ) { padding ->
-        val bottom = if (citizenBar || officerBar) padding.calculateBottomPadding() else 0.dp
+        val bottom = if (citizenBar || officerBar || teamBar) padding.calculateBottomPadding() else 0.dp
         Box(Modifier.fillMaxSize().padding(bottom = bottom)) {
             NavHost(navController = nav, startDestination = Routes.SPLASH) {
                 composable(Routes.SPLASH) {
@@ -201,7 +240,7 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                 }
                 composable(Routes.CAPTURE) {
                     CaptureScreen(
-                        onClose = { nav.popBackStack() },
+                        onClose = { nav.popBackStack(Routes.LAPOR, inclusive = false) },
                         onCaptured = {
                             nav.navigate(Routes.AI) {
                                 popUpTo(Routes.CAPTURE) { inclusive = true }
@@ -210,10 +249,16 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                     )
                 }
                 composable(Routes.BIDIK) {
-                    BidikScreen(onClose = { nav.popBackStack() }, onDone = { nav.popBackStack() })
+                    BidikScreen(
+                        onClose = { nav.popBackStack(Routes.LAPOR, inclusive = false) },
+                        onDone = { nav.popBackStack(Routes.LAPOR, inclusive = false) },
+                    )
                 }
                 composable(Routes.AI) {
-                    AiResultScreen(onBack = { nav.popBackStack() }, onOpenGuide = { nav.navigate(Routes.guide()) })
+                    AiResultScreen(
+                        onBack = { nav.popBackStack(Routes.LAPOR, inclusive = false) },
+                        onOpenGuide = { nav.navigate(Routes.guide()) },
+                    )
                 }
                 composable(Routes.SENT, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
                     SentScreen(
@@ -267,6 +312,32 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                 }
                 composable(Routes.OFFICER_ACCOUNT) {
                     OfficerAccountScreen(onLoggedOut = { replaceAll(Routes.LOGIN) })
+                }
+
+                // ---------- Tim Lapangan ----------
+                composable(Routes.TEAM_TASKS) {
+                    TeamTasksScreen(
+                        onOpenTask = { nav.navigate(Routes.teamDetail(it)) },
+                        onOpenMap = { goTeamTab(Routes.teamMap(focus = it)) },
+                    )
+                }
+                composable(
+                    Routes.TEAM_MAP,
+                    arguments = listOf(navArgument("focus") { type = NavType.StringType; defaultValue = "" }),
+                ) {
+                    TeamMapScreen(
+                        mapsEnabled = mapsEnabled,
+                        onOpenTask = { nav.navigate(Routes.teamDetail(it)) },
+                    )
+                }
+                composable(Routes.TEAM_DETAIL, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+                    TeamTaskDetailScreen(
+                        onBack = { if (!nav.popBackStack()) goTeamTasks() },
+                        onOpenMap = { goTeamTab(Routes.teamMap(focus = it)) },
+                    )
+                }
+                composable(Routes.TEAM_ACCOUNT) {
+                    TeamAccountScreen(onLoggedOut = { replaceAll(Routes.LOGIN) })
                 }
             }
         }

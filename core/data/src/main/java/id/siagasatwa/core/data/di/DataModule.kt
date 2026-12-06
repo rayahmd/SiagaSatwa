@@ -33,7 +33,7 @@ object DataProvidesModule {
     @Singleton
     fun database(@ApplicationContext context: Context): SiagaDatabase =
         Room.databaseBuilder(context, SiagaDatabase::class.java, "siagasatwa.db")
-            .addMigrations(SiagaDatabase.MIGRATION_1_2)
+            .addMigrations(SiagaDatabase.MIGRATION_1_2, SiagaDatabase.MIGRATION_2_3)
             .build()
 
     @Provides
@@ -55,6 +55,7 @@ object DataProvidesModule {
                 FirebaseFirestore.getInstance(),
                 runCatching { FirebaseStorage.getInstance() }.getOrNull(),
                 FirebaseAuth.getInstance(),
+                context.cacheDir,
             )
         } else {
             DemoReportRemote()

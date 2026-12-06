@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import id.siagasatwa.core.data.auth.AuthRepository
 import id.siagasatwa.core.data.repository.ReportRepository
+import id.siagasatwa.core.data.repository.TeamRepository
+import id.siagasatwa.core.location.AddressResolver
+import id.siagasatwa.core.location.GeoMath
 import id.siagasatwa.core.location.LocationProvider
 import id.siagasatwa.core.model.Assignment
 import id.siagasatwa.core.model.AssignmentInstructions
@@ -20,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -35,7 +39,7 @@ internal val actionableStatuses = setOf(ReportStatus.SUBMITTED, ReportStatus.REC
 fun List<Report>.counts() = InboxCounts(
     actionable = count { it.status in actionableStatuses },
     verified = count { it.status == ReportStatus.VERIFIED },
-    assigned = count { it.status == ReportStatus.HANDLED },
+    assigned = count { it.status in setOf(ReportStatus.HANDLED, ReportStatus.EN_ROUTE, ReportStatus.ON_SITE) },
 )
 
 /** Pesan singkat setelah keputusan, dengan opsi urungkan. */
@@ -80,10 +84,12 @@ abstract class DecisionViewModel(
 class InboxViewModel @Inject constructor(
     repository: ReportRepository,
     auth: AuthRepository,
+    private val teamRepository: TeamRepository,
     location: LocationProvider,
 ) : DecisionViewModel(repository, auth) {
     val reports = repository.observeInbox().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val sos = repository.observeActiveSos().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val teams = teamRepository.teams.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _me = MutableStateFlow<GeoPoint?>(null)
     val me: StateFlow<GeoPoint?> = _me.asStateFlow()
     private val _refreshing = MutableStateFlow(false)
@@ -100,23 +106,33 @@ class InboxViewModel @Inject constructor(
     fun refresh() = viewModelScope.launch {
         _refreshing.value = true
         repository.refreshInbox()
+        runCatching { teamRepository.refresh() }
         _refreshing.value = false
     }
 
     fun resolveSos(e: SosEvent) = viewModelScope.launch { repository.resolveSos(e.id) }
 }
 
-enum class MapFilter(val label: String) { ALL("Semua"), DARURAT("Darurat"), WASPADA("Waspada"), OBSERVASI("Observasi"), SOS("SOS") }
+enum class MapFilter(val label: String) {
+    ALL("Semua"),
+    DARURAT("Darurat"),
+    WASPADA("Waspada"),
+    OBSERVASI("Observasi"),
+    SOS("SOS"),
+    TIM("Tim"),
+}
 
 @HiltViewModel
 class OfficerMapViewModel @Inject constructor(
     repository: ReportRepository,
     auth: AuthRepository,
+    private val teamRepository: TeamRepository,
     location: LocationProvider,
     savedState: SavedStateHandle,
 ) : DecisionViewModel(repository, auth) {
     val reports = repository.observeInbox().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val sos = repository.observeActiveSos().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val teams = teamRepository.teams.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _me = MutableStateFlow<GeoPoint?>(null)
     val me: StateFlow<GeoPoint?> = _me.asStateFlow()
     private val _filter = MutableStateFlow(
@@ -132,6 +148,7 @@ class OfficerMapViewModel @Inject constructor(
         viewModelScope.launch {
             repository.seedDemoIfNeeded()
             repository.refreshInbox()
+            runCatching { teamRepository.refresh() }
         }
         viewModelScope.launch { _me.value = location.current() }
     }
@@ -153,12 +170,28 @@ class OfficerDetailViewModel @Inject constructor(
     savedState: SavedStateHandle,
     repository: ReportRepository,
     auth: AuthRepository,
+    private val addressResolver: AddressResolver,
 ) : DecisionViewModel(repository, auth) {
     private val id: String = checkNotNull(savedState["id"])
     val report = repository.observe(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _species = MutableStateFlow<String?>(null)
     /** Spesies final pilihan petugas (null = ikuti saran AI teratas). */
     val species: StateFlow<String?> = _species.asStateFlow()
+
+    private val _address = MutableStateFlow<String?>(null)
+    /** Alamat jalan/desa/kecamatan hasil reverse-geocoding (gratis via Android Geocoder). */
+    val address: StateFlow<String?> = _address.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            report.collect { r ->
+                if (r != null && _address.value == null) {
+                    val resolved = addressResolver.resolve(r.bestLat, r.bestLng)
+                    if (!resolved.isNullOrBlank()) _address.value = resolved
+                }
+            }
+        }
+    }
 
     fun chooseSpecies(name: String) { _species.value = name }
 
@@ -176,8 +209,16 @@ class OfficerDetailViewModel @Inject constructor(
     }
 }
 
+/** Pilihan tim pada layar Tugaskan Tim, dilengkapi jarak & ETA otomatis dari posisi tim ke TKP. */
+data class TeamOption(
+    val team: ResponseTeam,
+    val distanceM: Double?,
+    val etaMinutes: Int,
+    val isDynamicEta: Boolean,
+)
+
 data class AssignForm(
-    val team: ResponseTeam = ResponseTeam.VILLAGE,
+    val team: ResponseTeam? = null,
     val instructions: Set<String> = setOf("Giring kembali ke hutan", "Amankan warga"),
     val note: String = "",
     val alertResidents: Boolean = true,
@@ -190,9 +231,28 @@ class AssignViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val repository: ReportRepository,
     private val auth: AuthRepository,
+    private val teamRepository: TeamRepository,
 ) : ViewModel() {
     private val id: String = checkNotNull(savedState["id"])
     val report = repository.observe(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val teamOptions: StateFlow<List<TeamOption>> = combine(teamRepository.teams, report) { list, r ->
+        val options = list.map { t ->
+            val dist = if (r != null && t.hasLocation) {
+                GeoMath.haversineM(t.lat!!, t.lng!!, r.bestLat, r.bestLng)
+            } else null
+            TeamOption(
+                team = t,
+                distanceM = dist,
+                etaMinutes = dist?.let { GeoMath.estimateEtaMinutes(it) } ?: t.etaMinutes,
+                isDynamicEta = dist != null,
+            )
+        }
+        // Urutkan tim yang memiliki posisi GPS berdasarkan jarak terdekat ke TKP.
+        val withLoc = options.filter { it.distanceM != null }.sortedBy { it.distanceM }
+        val withoutLoc = options.filter { it.distanceM == null }
+        withLoc + withoutLoc
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _form = MutableStateFlow(AssignForm())
     val form: StateFlow<AssignForm> = _form.asStateFlow()
     val alertPreview: StateFlow<String> = report.map { r ->
@@ -200,6 +260,17 @@ class AssignViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
     init {
+        viewModelScope.launch { teamRepository.refresh() }
+        // Pastikan tim yang terpilih selalu valid sesuai daftar tim aktif.
+        viewModelScope.launch {
+            teamOptions.collect { options ->
+                val cur = _form.value.team
+                when {
+                    options.isEmpty() -> if (cur != null) _form.update { it.copy(team = null) }
+                    cur == null || options.none { it.team.id == cur.id } -> _form.update { it.copy(team = options.first().team) }
+                }
+            }
+        }
         // Lanjutkan isian penugasan sebelumnya bila laporan sudah pernah ditugaskan.
         viewModelScope.launch {
             val existing = repository.observe(id).first()?.assignment ?: return@launch
@@ -214,11 +285,14 @@ class AssignViewModel @Inject constructor(
 
     fun submit() {
         val f = _form.value
+        val selected = f.team ?: return
         if (f.busy) return
         _form.update { it.copy(busy = true) }
         viewModelScope.launch {
+            val matched = teamOptions.value.firstOrNull { it.team.id == selected.id }
+            val resolvedTeam = matched?.team?.copy(etaMinutes = matched.etaMinutes) ?: selected
             val assignment = Assignment(
-                team = f.team,
+                team = resolvedTeam,
                 instructions = AssignmentInstructions.filter { it in f.instructions },
                 note = f.note.trim(),
                 alertResidents = f.alertResidents,
@@ -236,14 +310,93 @@ object DefaultAlert {
     fun text(r: Report): String = DefaultReportRepository.alertText(r).let { "${it.first}\n${it.second}" }
 }
 
+enum class TeamLocationAction { KEEP, SET_CURRENT_GPS, CLEAR }
+
 @HiltViewModel
 class OfficerAccountViewModel @Inject constructor(
     private val auth: AuthRepository,
-    repository: ReportRepository,
+    private val repository: ReportRepository,
+    private val teamRepository: TeamRepository,
+    private val location: LocationProvider,
+    private val addressResolver: AddressResolver,
 ) : ViewModel() {
     val user = auth.currentUser.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val counts = repository.observeInbox().map { it.counts() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InboxCounts(0, 0, 0))
+    val teams: StateFlow<List<ResponseTeam>> = teamRepository.teams
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init {
+        viewModelScope.launch { teamRepository.refresh() }
+    }
+
+    fun addTeam(label: String, detail: String, accountEmail: String?, useCurrentGps: Boolean) = viewModelScope.launch {
+        runCatching {
+            val pt = if (useCurrentGps) runCatching { location.current() }.getOrNull() else null
+            val addr = if (pt != null && !pt.isDemo) addressResolver.resolve(pt.lat, pt.lng) else null
+            teamRepository.addTeam(
+                label = label,
+                detail = detail,
+                accountEmail = accountEmail,
+                lat = pt?.lat,
+                lng = pt?.lng,
+                locationLabel = addr ?: if (pt != null) "Posko tim" else null,
+            )
+        }
+    }
+
+    fun updateTeam(
+        teamId: String,
+        label: String,
+        detail: String,
+        accountEmail: String?,
+        locationAction: TeamLocationAction = TeamLocationAction.KEEP,
+    ) = viewModelScope.launch {
+        runCatching {
+            when (locationAction) {
+                TeamLocationAction.KEEP -> {
+                    teamRepository.updateTeam(
+                        teamId = teamId,
+                        label = label,
+                        detail = detail,
+                        accountEmail = accountEmail,
+                        updateLocation = false,
+                    )
+                }
+                TeamLocationAction.SET_CURRENT_GPS -> {
+                    val pt = location.current()
+                    val addr = if (!pt.isDemo) addressResolver.resolve(pt.lat, pt.lng) else null
+                    teamRepository.updateTeam(
+                        teamId = teamId,
+                        label = label,
+                        detail = detail,
+                        accountEmail = accountEmail,
+                        lat = pt.lat,
+                        lng = pt.lng,
+                        locationLabel = addr ?: "Posko tim",
+                        updateLocation = true,
+                    )
+                }
+                TeamLocationAction.CLEAR -> {
+                    teamRepository.updateTeam(
+                        teamId = teamId,
+                        label = label,
+                        detail = detail,
+                        accountEmail = accountEmail,
+                        lat = null,
+                        lng = null,
+                        locationLabel = null,
+                        updateLocation = true,
+                    )
+                }
+            }
+            repository.syncAssignedTeamEmail(teamId, accountEmail)
+        }
+    }
+
+    fun removeTeam(id: String) = viewModelScope.launch {
+        runCatching { teamRepository.removeTeam(id) }
+    }
 
     fun logout(done: () -> Unit) = viewModelScope.launch {
         auth.logout()

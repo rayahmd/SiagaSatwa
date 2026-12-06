@@ -1,5 +1,6 @@
 package id.siagasatwa.feature.map
 
+import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,8 +19,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +37,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,23 +46,30 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.LatLngBounds
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.maps.android.compose.Circle
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.Polyline
-import com.google.maps.android.compose.rememberCameraPositionState
-import com.google.maps.android.compose.rememberMarkerState
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.siagasatwa.core.model.GeoPoint
 import id.siagasatwa.core.model.RiskLevel
 import id.siagasatwa.core.ui.component.riskColor
 import id.siagasatwa.core.ui.theme.ForestGreen
 import id.siagasatwa.core.ui.theme.Ink
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -67,8 +82,8 @@ private val RiverInner = Color(0xFFB8D8E0)
 private val RoadEdge = Color(0xFFE4DFC8)
 
 /**
- * Peta petugas (layar 12, 13). Dengan MAPS_API_KEY memakai Google Maps; tanpa itu memakai peta
- * skematis yang tetap memproyeksikan koordinat asli (jarak & arah antar titik benar).
+ * Peta petugas (layar 12, 13). Memakai MapLibre + OpenFreeMap Bright (vector tiles, gratis tanpa
+ * API key, mirip Google Maps) di perangkat sungguhan; di uji JVM/Preview memakai peta skematis.
  */
 @Composable
 fun OfficerMap(
@@ -83,70 +98,261 @@ fun OfficerMap(
     interactive: Boolean = true,
     onSelect: (MapPin) -> Unit = {},
 ) {
+    val realMap = useRealMapLibre(mapsEnabled)
     Box(modifier) {
-        if (mapsEnabled) {
-            GoogleOfficerMap(pins, me, fallbackCenter, selectedId, hotspots, showHotspots, interactive, onSelect)
+        if (realMap) {
+            MapLibreOfficerMap(pins, me, fallbackCenter, selectedId, hotspots, showHotspots, interactive, onSelect)
         } else {
             SchematicOfficerMap(pins, me, fallbackCenter, selectedId, hotspots, showHotspots, interactive, onSelect)
         }
     }
 }
 
+private const val SRC_HOTSPOTS = "siaga-hotspots"
+private const val SRC_ME_RING = "siaga-me-ring"
+private const val SRC_UNCERTAINTY = "siaga-uncertainty"
+private const val SRC_LINES = "siaga-lines"
+private const val SRC_DOTS = "siaga-dots"
+private const val SRC_PINS = "siaga-pins"
+private const val LAYER_PINS = "siaga-pins-layer"
+
 @Composable
-private fun GoogleOfficerMap(
-    pins: List<MapPin>, me: GeoPoint?, fallbackCenter: GeoPoint, selectedId: String?,
-    hotspots: List<GeoPoint>, showHotspots: Boolean, interactive: Boolean, onSelect: (MapPin) -> Unit,
+private fun MapLibreOfficerMap(
+    pins: List<MapPin>,
+    me: GeoPoint?,
+    fallbackCenter: GeoPoint,
+    selectedId: String?,
+    hotspots: List<GeoPoint>,
+    showHotspots: Boolean,
+    interactive: Boolean,
+    onSelect: (MapPin) -> Unit,
 ) {
-    val center = me ?: fallbackCenter
-    val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(LatLng(center.lat, center.lng), 14f) }
-    LaunchedEffect(pins.map { it.id }) {
-        val points = pins.map { LatLng(it.lat, it.lng) } + listOfNotNull(me?.let { LatLng(it.lat, it.lng) })
-        if (points.size >= 2) {
-            val bounds = LatLngBounds.builder().apply { points.forEach { include(it) } }.build()
-            runCatching { camera.move(CameraUpdateFactory.newLatLngBounds(bounds, 120)) }
-        }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current.density
+    val currentPins by rememberUpdatedState(pins)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+
+    val sosColor = Color(0xFFC83E2B).toArgb()
+    val teamColor = Color(0xFF1D63B8).toArgb()
+    val daruratColor = riskColor(RiskLevel.DARURAT).toArgb()
+    val waspadaColor = riskColor(RiskLevel.WASPADA).toArgb()
+    val observasiColor = riskColor(RiskLevel.OBSERVASI).toArgb()
+    val inkColor = Ink.toArgb()
+    val forestColor = ForestGreen.toArgb()
+
+    remember { ensureMapLibreInitialized(context); true }
+    val mapView = remember(interactive) {
+        SiagaMapLibreView(context, interactive).apply { onCreate(null) }
     }
-    GoogleMap(
-        modifier = Modifier.fillMaxSize(),
-        cameraPositionState = camera,
-        uiSettings = MapUiSettings(
-            zoomControlsEnabled = false, mapToolbarEnabled = false,
-            scrollGesturesEnabled = interactive, zoomGesturesEnabled = interactive,
-            rotationGesturesEnabled = interactive, tiltGesturesEnabled = false,
-        ),
-    ) {
-        me?.let {
-            Marker(
-                state = rememberMarkerState(key = "me", position = LatLng(it.lat, it.lng)),
-                title = "Anda",
-                icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE),
-            )
-            Circle(center = LatLng(it.lat, it.lng), radius = 5_000.0, strokeColor = Color(0x551E5631), fillColor = Color(0x0A1E5631), strokeWidth = 3f)
-        }
-        if (showHotspots) {
-            hotspots.forEach { h -> Circle(center = LatLng(h.lat, h.lng), radius = 220.0, strokeColor = Color.Transparent, fillColor = Color(0x33C83E2B)) }
-        }
-        pins.forEach { p ->
-            val pos = LatLng(p.lat, p.lng)
-            Marker(
-                state = rememberMarkerState(key = p.id, position = pos),
-                title = p.label,
-                snippet = p.level?.label,
-                icon = BitmapDescriptorFactory.defaultMarker(
-                    when {
-                        p.kind == PinKind.SOS -> BitmapDescriptorFactory.HUE_VIOLET
-                        p.level == RiskLevel.DARURAT -> BitmapDescriptorFactory.HUE_RED
-                        p.level == RiskLevel.WASPADA -> BitmapDescriptorFactory.HUE_ORANGE
-                        else -> BitmapDescriptorFactory.HUE_GREEN
-                    },
-                ),
-                onClick = { onSelect(p); false },
-            )
-            p.uncertaintyM?.let { Circle(center = pos, radius = it, strokeColor = Color(0x80C83E2B), fillColor = Color(0x24C83E2B), strokeWidth = 2f) }
-            if (p.reporterLat != null && p.reporterLng != null && (selectedId == null || selectedId == p.id)) {
-                Polyline(points = listOf(LatLng(p.reporterLat, p.reporterLng), pos), color = Ink, width = 4f)
+    var mapRef by remember(mapView) { mutableStateOf<MapLibreMap?>(null) }
+    var styleReady by remember(mapView) { mutableStateOf<Style?>(null) }
+
+    DisposableEffect(lifecycleOwner, mapView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> Unit
             }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        mapView.onStart()
+        mapView.onResume()
+        mapView.getMapAsync { map ->
+            mapRef = map
+            map.uiSettings.apply {
+                isLogoEnabled = false
+                isAttributionEnabled = false
+                isCompassEnabled = false
+                isTiltGesturesEnabled = false
+                setAllGesturesEnabled(interactive)
+            }
+            val initCenter = me ?: currentPins.firstOrNull()?.let { GeoPoint(it.lat, it.lng) } ?: fallbackCenter
+            map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(initCenter.lat, initCenter.lng), if (currentPins.isEmpty() && me == null) 5.0 else 13.5))
+            if (interactive) {
+                map.addOnMapClickListener { latLng ->
+                    val screenPt = map.projection.toScreenLocation(latLng)
+                    val hit = 20f * density
+                    val rect = RectF(screenPt.x - hit, screenPt.y - hit, screenPt.x + hit, screenPt.y + hit)
+                    val features = map.queryRenderedFeatures(rect, LAYER_PINS)
+                    val hitId = features.firstOrNull()?.getStringProperty("id")
+                    val pin = hitId?.let { id -> currentPins.firstOrNull { it.id == id } }
+                    if (pin != null) {
+                        currentOnSelect(pin)
+                        true
+                    } else false
+                }
+            }
+            map.setStyle(Style.Builder().fromUri(OPEN_FREE_MAP_BRIGHT)) { style ->
+                registerMapIcons(style, context, sosColor, daruratColor, waspadaColor, observasiColor, inkColor, forestColor)
+                style.addSource(GeoJsonSource(SRC_HOTSPOTS))
+                style.addSource(GeoJsonSource(SRC_ME_RING))
+                style.addSource(GeoJsonSource(SRC_UNCERTAINTY))
+                style.addSource(GeoJsonSource(SRC_LINES))
+                style.addSource(GeoJsonSource(SRC_DOTS))
+                style.addSource(GeoJsonSource(SRC_PINS))
+
+                style.addLayer(
+                    FillLayer("siaga-hotspots-layer", SRC_HOTSPOTS).withProperties(
+                        PropertyFactory.fillColor("#C83E2B"),
+                        PropertyFactory.fillOpacity(0.22f),
+                    ),
+                )
+                style.addLayer(
+                    FillLayer("siaga-me-ring-fill", SRC_ME_RING).withProperties(
+                        PropertyFactory.fillColor("#1E5631"),
+                        PropertyFactory.fillOpacity(0.06f),
+                    ),
+                )
+                style.addLayer(
+                    LineLayer("siaga-me-ring-line", SRC_ME_RING).withProperties(
+                        PropertyFactory.lineColor("#1E5631"),
+                        PropertyFactory.lineOpacity(0.35f),
+                        PropertyFactory.lineWidth(1.5f),
+                    ),
+                )
+                style.addLayer(
+                    FillLayer("siaga-unc-fill", SRC_UNCERTAINTY).withProperties(
+                        PropertyFactory.fillColor("#C83E2B"),
+                        PropertyFactory.fillOpacity(0.14f),
+                    ),
+                )
+                style.addLayer(
+                    LineLayer("siaga-unc-line", SRC_UNCERTAINTY).withProperties(
+                        PropertyFactory.lineColor("#C83E2B"),
+                        PropertyFactory.lineOpacity(0.55f),
+                        PropertyFactory.lineWidth(1.2f),
+                    ),
+                )
+                style.addLayer(
+                    LineLayer("siaga-lines-layer", SRC_LINES).withProperties(
+                        PropertyFactory.lineColor("#1B1B1B"),
+                        PropertyFactory.lineWidth(2.2f),
+                        PropertyFactory.lineDasharray(arrayOf(2.5f, 2f)),
+                    ),
+                )
+                style.addLayer(
+                    SymbolLayer("siaga-dots-layer", SRC_DOTS).withProperties(
+                        PropertyFactory.iconImage(Expression.get("icon")),
+                        PropertyFactory.iconAllowOverlap(true),
+                        PropertyFactory.iconIgnorePlacement(true),
+                    ),
+                )
+                style.addLayer(
+                    SymbolLayer(LAYER_PINS, SRC_PINS).withProperties(
+                        PropertyFactory.iconImage(Expression.get("icon")),
+                        PropertyFactory.iconAllowOverlap(true),
+                        PropertyFactory.iconIgnorePlacement(true),
+                    ),
+                )
+                styleReady = style
+            }
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            mapView.onPause()
+            mapView.onStop()
+            mapView.onDestroy()
+        }
+    }
+
+    LaunchedEffect(styleReady, pins, me, selectedId, hotspots, showHotspots) {
+        val style = styleReady ?: return@LaunchedEffect
+        val hotspotFeatures = if (showHotspots) hotspots.map { circleFeature(it.lat, it.lng, 220.0) } else emptyList()
+        val meRingFeatures = me?.let { listOf(circleFeature(it.lat, it.lng, 5_000.0)) } ?: emptyList()
+        val uncFeatures = pins.mapNotNull { p -> p.uncertaintyM?.let { circleFeature(p.lat, p.lng, it) } }
+        val lineFeatures = pins.mapNotNull { p ->
+            if (p.reporterLat != null && p.reporterLng != null && (selectedId == null || selectedId == p.id)) {
+                Feature.fromGeometry(LineString.fromLngLats(listOf(Point.fromLngLat(p.reporterLng, p.reporterLat), Point.fromLngLat(p.lng, p.lat))))
+            } else null
+        }
+        val dotFeatures = buildList {
+            me?.let {
+                add(Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)).apply { addStringProperty("icon", "dot-me") })
+            }
+            pins.forEach { p ->
+                if (p.reporterLat != null && p.reporterLng != null && (selectedId == null || selectedId == p.id)) {
+                    add(Feature.fromGeometry(Point.fromLngLat(p.reporterLng, p.reporterLat)).apply { addStringProperty("icon", "dot-reporter") })
+                }
+            }
+        }
+        val pinFeatures = pins.map { p ->
+            val sel = p.id == selectedId
+            val iconKey = when {
+                p.kind == PinKind.TEAM -> {
+                    val code = p.badge?.take(3)?.uppercase().orEmpty().ifBlank { "TM" }
+                    val key = if (sel) "pin-team-$code-sel" else "pin-team-$code"
+                    if (style.getImage(key) == null) {
+                        style.addImage(key, createPinBitmap(context, teamColor, code, android.graphics.Color.WHITE, sel))
+                    }
+                    key
+                }
+                p.kind == PinKind.SOS -> if (sel) "pin-sos-sel" else "pin-sos"
+                p.level == RiskLevel.DARURAT -> if (sel) "pin-darurat-sel" else "pin-darurat"
+                p.level == RiskLevel.WASPADA -> if (sel) "pin-waspada-sel" else "pin-waspada"
+                else -> if (sel) "pin-observasi-sel" else "pin-observasi"
+            }
+            Feature.fromGeometry(Point.fromLngLat(p.lng, p.lat)).apply {
+                addStringProperty("id", p.id)
+                addStringProperty("icon", iconKey)
+            }
+        }
+        style.getSourceAs<GeoJsonSource>(SRC_HOTSPOTS)?.setGeoJson(FeatureCollection.fromFeatures(hotspotFeatures))
+        style.getSourceAs<GeoJsonSource>(SRC_ME_RING)?.setGeoJson(FeatureCollection.fromFeatures(meRingFeatures))
+        style.getSourceAs<GeoJsonSource>(SRC_UNCERTAINTY)?.setGeoJson(FeatureCollection.fromFeatures(uncFeatures))
+        style.getSourceAs<GeoJsonSource>(SRC_LINES)?.setGeoJson(FeatureCollection.fromFeatures(lineFeatures))
+        style.getSourceAs<GeoJsonSource>(SRC_DOTS)?.setGeoJson(FeatureCollection.fromFeatures(dotFeatures))
+        style.getSourceAs<GeoJsonSource>(SRC_PINS)?.setGeoJson(FeatureCollection.fromFeatures(pinFeatures))
+    }
+
+    var lastFrameKey by remember { mutableStateOf("") }
+    val frameKey = remember(pins.map { it.id }, me?.lat, me?.lng) {
+        "${pins.joinToString(",") { it.id }}|${me?.lat}|${me?.lng}"
+    }
+
+    LaunchedEffect(mapRef, selectedId, pins.size) {
+        val map = mapRef ?: return@LaunchedEffect
+        val target = selectedId?.let { id -> pins.firstOrNull { it.id == id } } ?: return@LaunchedEffect
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(target.lat, target.lng), 15.5), 400)
+    }
+
+    LaunchedEffect(mapRef, frameKey) {
+        val map = mapRef ?: return@LaunchedEffect
+        if (selectedId != null || frameKey == lastFrameKey) return@LaunchedEffect
+        lastFrameKey = frameKey
+        val points = pins.map { LatLng(it.lat, it.lng) } + listOfNotNull(me?.let { LatLng(it.lat, it.lng) })
+        when {
+            points.size >= 2 -> {
+                val distinct = points.distinctBy { "${"%.5f".format(it.latitude)},${"%.5f".format(it.longitude)}" }
+                if (distinct.size >= 2) {
+                    val bounds = LatLngBounds.Builder().apply { distinct.forEach { include(it) } }.build()
+                    val pad = (64 * density).roundToInt()
+                    runCatching { map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, pad)) }
+                } else {
+                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(distinct.first(), 14.5))
+                }
+            }
+            points.size == 1 -> map.moveCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 14.5))
+            else -> map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(fallbackCenter.lat, fallbackCenter.lng), 5.0))
+        }
+    }
+
+    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp))) {
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        Text(
+            "© OpenFreeMap · OSM",
+            fontSize = 9.sp,
+            style = MaterialTheme.typography.labelSmall,
+            color = Ink,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
+                .background(Color(0xCCFFFFFF), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
     }
 }
 
@@ -229,7 +435,16 @@ private fun SchematicOfficerMap(
         pins.forEach { p ->
             val o = project(p.lat, p.lng)
             val selected = p.id == selectedId
-            val color = if (p.kind == PinKind.SOS) Color(0xFFC83E2B) else riskColor(p.level ?: RiskLevel.OBSERVASI)
+            val color = when (p.kind) {
+                PinKind.SOS -> Color(0xFFC83E2B)
+                PinKind.TEAM -> Color(0xFF1D63B8)
+                PinKind.REPORT -> riskColor(p.level ?: RiskLevel.OBSERVASI)
+            }
+            val descPrefix = when (p.kind) {
+                PinKind.SOS -> "SOS"
+                PinKind.TEAM -> "Tim"
+                PinKind.REPORT -> p.level?.label ?: "Laporan"
+            }
             Box(
                 Modifier.offset { IntOffset(o.x.roundToInt() - half, o.y.roundToInt() - half) }.size(pinSize),
                 contentAlignment = Alignment.Center,
@@ -240,13 +455,13 @@ private fun SchematicOfficerMap(
                         .then(
                             if (interactive) Modifier.clickable(role = Role.Button, onClickLabel = "Lihat ${p.label}") { onSelect(p) } else Modifier,
                         )
-                        .semantics { contentDescription = "${if (p.kind == PinKind.SOS) "SOS" else p.level?.label}: ${p.label}" },
+                        .semantics { contentDescription = "$descPrefix: ${p.label}" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (p.kind == PinKind.SOS) {
-                        Text("SOS", color = Color.White, fontSize = 9.sp, style = MaterialTheme.typography.labelSmall)
-                    } else {
-                        Icon(Icons.Rounded.Pets, contentDescription = null, tint = if (p.level == RiskLevel.WASPADA) Ink else Color.White, modifier = Modifier.size(17.dp))
+                    when (p.kind) {
+                        PinKind.SOS -> Text("SOS", color = Color.White, fontSize = 9.sp, style = MaterialTheme.typography.labelSmall)
+                        PinKind.TEAM -> Text(p.badge ?: "TM", color = Color.White, fontSize = 10.sp, style = MaterialTheme.typography.labelSmall)
+                        PinKind.REPORT -> Icon(Icons.Rounded.Pets, contentDescription = null, tint = if (p.level == RiskLevel.WASPADA) Ink else Color.White, modifier = Modifier.size(17.dp))
                     }
                 }
             }

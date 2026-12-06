@@ -1,6 +1,7 @@
 package id.siagasatwa.core.ai
 
 import android.content.Context
+import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.ai
@@ -10,6 +11,7 @@ import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
+import id.siagasatwa.core.model.DebugInfo
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -56,18 +58,27 @@ class FirebaseGemini @Inject constructor(
                 responseMimeType = "application/json"
                 responseSchema = schema
                 temperature = 0.2f
-                maxOutputTokens = 1024
+                maxOutputTokens = 4096
             },
         )
         try {
-            return model.generateContent(
+            val text = model.generateContent(
                 content {
                     inlineData(jpeg, "image/jpeg")
                     text(prompt)
                 },
             ).text
+            Log.d("SiagaSatwaAI", "Gemini (${BuildConfig.GEMINI_MODEL}) ok: ${text?.take(300)}")
+            DebugInfo.lastAiDebug = if (BuildConfig.DEBUG) "model=${BuildConfig.GEMINI_MODEL} raw=${text?.take(140)}" else null
+            return text
         } catch (e: QuotaExceededException) {
+            Log.w("SiagaSatwaAI", "Kuota Gemini habis (${BuildConfig.GEMINI_MODEL}): ${e.message}")
+            DebugInfo.lastAiDebug = if (BuildConfig.DEBUG) "model=${BuildConfig.GEMINI_MODEL} quota: ${e.message?.take(140)}" else null
             throw AiQuotaException(e)
+        } catch (e: Exception) {
+            Log.e("SiagaSatwaAI", "Gemini gagal (${BuildConfig.GEMINI_MODEL}): ${e.javaClass.simpleName}: ${e.message}", e)
+            DebugInfo.lastAiDebug = if (BuildConfig.DEBUG) "model=${BuildConfig.GEMINI_MODEL} ${e.javaClass.simpleName}: ${e.message?.take(160)}" else null
+            throw e
         }
     }
 }

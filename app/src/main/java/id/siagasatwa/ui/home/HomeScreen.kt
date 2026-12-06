@@ -185,7 +185,14 @@ private fun LaporCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-private val steps = listOf(ReportStatus.RECEIVED, ReportStatus.VERIFIED, ReportStatus.HANDLED, ReportStatus.CLOSED)
+private val steps = listOf(
+    ReportStatus.RECEIVED,
+    ReportStatus.VERIFIED,
+    ReportStatus.HANDLED,
+    ReportStatus.EN_ROUTE,
+    ReportStatus.ON_SITE,
+    ReportStatus.CLOSED,
+)
 
 @Composable
 private fun LatestCard(r: Report, onClick: () -> Unit) {

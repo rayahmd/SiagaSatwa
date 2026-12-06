@@ -28,6 +28,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +66,7 @@ fun BidikScreen(onClose: () -> Unit, onDone: () -> Unit, viewModel: BidikViewMod
     val reading by viewModel.reading.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val canAim = viewModel.availability.canAim
+    var closing by remember { mutableStateOf(false) }
 
     CameraPermissionGate {
         Box(Modifier.fillMaxSize().background(Color(0xFF10301C))) {
@@ -82,7 +86,10 @@ fun BidikScreen(onClose: () -> Unit, onDone: () -> Unit, viewModel: BidikViewMod
 
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp).background(Color(0x8C1B1B1B), CircleShape)) {
+                    IconButton(
+                        onClick = { if (!closing) { closing = true; onClose() } },
+                        modifier = Modifier.size(48.dp).background(Color(0x8C1B1B1B), CircleShape),
+                    ) {
                         Icon(Icons.Rounded.Close, contentDescription = "Tutup Bidik Satwa", tint = Color.White)
                     }
                     val acc = reading?.accuracy
@@ -133,7 +140,13 @@ fun BidikScreen(onClose: () -> Unit, onDone: () -> Unit, viewModel: BidikViewMod
                 onLockDistance = viewModel::lockDistance,
                 onBucket = viewModel::chooseBucket,
                 onReset = viewModel::reset,
-                onConfirm = { viewModel.confirm(); onDone() },
+                onConfirm = {
+                    if (!closing) {
+                        closing = true
+                        viewModel.confirm()
+                        onDone()
+                    }
+                },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
 

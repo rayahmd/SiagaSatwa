@@ -55,6 +55,7 @@ import id.siagasatwa.core.ui.component.BackButton
 import id.siagasatwa.core.ui.component.PillButton
 import id.siagasatwa.core.ui.component.RiskBadge
 import id.siagasatwa.core.ui.component.TagChip
+import id.siagasatwa.core.ui.component.formatClock
 import id.siagasatwa.core.ui.component.formatDateTime
 import id.siagasatwa.core.ui.component.toAnimal
 import id.siagasatwa.core.ui.theme.ActionPink
@@ -161,11 +162,29 @@ fun ReportDetailScreen(
                 )
             }
             r.assignment?.let { a ->
+                val progressLine = listOfNotNull(
+                    r.enRouteAtMillis?.let { "Berangkat ${formatClock(it)}" },
+                    r.arrivedAtMillis?.let { "Tiba di lokasi ${formatClock(it)}" },
+                    r.resolvedAtMillis?.let { "Selesai ${formatClock(it)}" },
+                ).joinToString(" · ")
                 Text(
                     "${a.team.label} ditugaskan · perkiraan tiba ±${a.team.etaMinutes} menit" +
-                        (if (a.instructions.isNotEmpty()) "\n${a.instructions.joinToString(", ")}" else ""),
+                        (if (a.instructions.isNotEmpty()) "\n${a.instructions.joinToString(", ")}" else "") +
+                        (if (progressLine.isNotBlank()) "\n$progressLine" else ""),
                     style = MaterialTheme.typography.bodySmall, color = SiagaTheme.status.observasiText,
                     modifier = Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFFE3EEDB), RoundedCornerShape(16.dp)).padding(12.dp),
+                )
+            }
+            if (r.status == ReportStatus.CLOSED && (!r.resolutionOutcome.isNullOrBlank() || !r.resolutionNote.isNullOrBlank())) {
+                Text(
+                    buildString {
+                        append("Hasil penanganan: ")
+                        append(r.resolutionOutcome ?: "Selesai ditangani")
+                        r.resolutionNote?.takeIf { it.isNotBlank() }?.let { append("\n$it") }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SiagaTheme.status.observasiText,
+                    modifier = Modifier.fillMaxWidth().background(TintLime, RoundedCornerShape(16.dp)).padding(12.dp),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

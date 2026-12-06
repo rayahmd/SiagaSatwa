@@ -48,4 +48,7 @@ interface ReportDao {
 
     @Query("SELECT COUNT(*) FROM reports")
     suspend fun count(): Int
+
+    @Query("DELETE FROM reports WHERE id LIKE 'demo-%' OR id LIKE 'hist-%'")
+    suspend fun deleteDemoReports()
 }

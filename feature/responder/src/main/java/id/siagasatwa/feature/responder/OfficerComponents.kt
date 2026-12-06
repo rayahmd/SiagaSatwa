@@ -204,6 +204,8 @@ fun InboxCard(
             }
             ReportStatus.VERIFIED -> StatusRow(r.status.label, "Tugaskan tim", onAssign)
             ReportStatus.HANDLED -> StatusRow("Ditugaskan · ${r.assignment?.team?.code ?: "tim"}", "Selesaikan", onClose)
+            ReportStatus.EN_ROUTE -> StatusRow("${r.assignment?.team?.code ?: "Tim"} menuju lokasi", "Selesaikan", onClose)
+            ReportStatus.ON_SITE -> StatusRow("${r.assignment?.team?.code ?: "Tim"} tiba di lokasi", "Selesaikan", onClose)
             ReportStatus.CLOSED, ReportStatus.REJECTED -> StatusRow(r.status.label, "Buka lagi", onReopen)
         }
     }

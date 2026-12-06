@@ -131,7 +131,9 @@ fun ReportRow(r: Report, onClick: () -> Unit) {
             Text(r.title, style = MaterialTheme.typography.titleSmall)
             val detail = when {
                 r.status == ReportStatus.REJECTED && r.rejectReason != null -> r.rejectReason!!.lowercase()
-                r.status == ReportStatus.HANDLED && r.assignment != null -> "${r.assignment!!.team.code} menuju lokasi"
+                (r.status == ReportStatus.HANDLED || r.status == ReportStatus.EN_ROUTE) && r.assignment != null -> "${r.assignment!!.team.code} menuju lokasi"
+                r.status == ReportStatus.ON_SITE && r.assignment != null -> "${r.assignment!!.team.code} tiba di lokasi"
+                r.status == ReportStatus.CLOSED && !r.resolutionOutcome.isNullOrBlank() -> r.resolutionOutcome!!.lowercase()
                 else -> r.displayCode
             }
             Text("${formatRelative(r.occurredAtMillis)} · $detail", style = MaterialTheme.typography.bodySmall, color = InkMuted)

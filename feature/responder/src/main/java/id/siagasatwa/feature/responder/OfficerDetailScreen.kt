@@ -28,11 +28,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +67,7 @@ import id.siagasatwa.core.model.RiskLevel
 import id.siagasatwa.core.ui.component.AnimalIllustration
 import id.siagasatwa.core.ui.component.RiskBadge
 import id.siagasatwa.core.ui.component.TagChip
+import id.siagasatwa.core.ui.component.formatClock
 import id.siagasatwa.core.ui.component.formatCoord
 import id.siagasatwa.core.ui.component.formatRelative
 import id.siagasatwa.core.ui.component.riskColor
@@ -91,8 +97,10 @@ fun OfficerDetailScreen(
 ) {
     val report by viewModel.report.collectAsStateWithLifecycle()
     val chosen by viewModel.species.collectAsStateWithLifecycle()
+    val address by viewModel.address.collectAsStateWithLifecycle()
     val undo by viewModel.undo.collectAsStateWithLifecycle()
     var rejecting by remember { mutableStateOf(false) }
+    var zoomPhoto by remember { mutableStateOf<Any?>(null) }
     val r = report ?: return
     val context = LocalContext.current
     val decidable = r.status == ReportStatus.SUBMITTED || r.status == ReportStatus.RECEIVED
@@ -101,7 +109,12 @@ fun OfficerDetailScreen(
     Box(Modifier.fillMaxSize().background(Color.White)) {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Box(Modifier.fillMaxWidth().height(250.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)),
+                ) {
                     ReportCloseUpMap(
                         reporterLat = r.reporterLat, reporterLng = r.reporterLng,
                         animalLat = r.animalLat, animalLng = r.animalLng,
@@ -139,12 +152,19 @@ fun OfficerDetailScreen(
                     SectionTitle("Bukti & identifikasi")
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val animal = r.animalGroup.toAnimal()
-                        Box(Modifier.size(104.dp).clip(RoundedCornerShape(20.dp)).background(animal.tint), contentAlignment = Alignment.BottomCenter) {
-                            val photo: Any? = r.mediaPaths.firstOrNull()?.let { path ->
-                                if (path.startsWith("http")) path else File(path).takeIf { it.exists() }
-                            }
+                        val photo: Any? = r.mediaPaths.firstOrNull()?.let { path ->
+                            if (path.startsWith("http")) path else File(path).takeIf { it.exists() }
+                        }
+                        Box(
+                            Modifier
+                                .size(104.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(animal.tint)
+                                .then(if (photo != null) Modifier.clickable(role = Role.Button) { zoomPhoto = photo } else Modifier),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
                             if (photo != null) {
-                                AsyncImage(model = photo, contentDescription = "Foto bukti dari pelapor", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                AsyncImage(model = photo, contentDescription = "Foto bukti dari pelapor (ketuk untuk perbesar)", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             } else {
                                 AnimalIllustration(animal, Modifier.size(104.dp, 87.dp))
                             }
@@ -172,7 +192,14 @@ fun OfficerDetailScreen(
                         if (decidable) "Saran AI / input pelapor. Pilih spesies final sebelum verifikasi." else "Spesies final: ${r.speciesVerified ?: r.speciesName ?: "tidak teridentifikasi"}",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = InkMuted,
                     )
-                    SectionTitle("Lokasi dari sensor")
+                    SectionTitle("Lokasi & alamat")
+                    AddressCard(
+                        address = address ?: r.locationLabel.takeIf { it.isNotBlank() && it != "Indonesia" } ?: "Memuat alamat dari koordinat…",
+                        onNavigate = {
+                            val uri = Uri.parse("geo:${r.bestLat},${r.bestLng}?q=${r.bestLat},${r.bestLng}(${Uri.encode(r.title)})")
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                        },
+                    )
                     SensorGrid(r)
                     SectionTitle("Level triase")
                     Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -215,7 +242,19 @@ fun OfficerDetailScreen(
                                     if (a.alertResidents) " · peringatan warga terkirim" else "",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = InkMuted,
                             )
+                            val progressLine = listOfNotNull(
+                                r.enRouteAtMillis?.let { "Berangkat ${formatClock(it)}" },
+                                r.arrivedAtMillis?.let { "Tiba ${formatClock(it)}" },
+                                r.resolvedAtMillis?.let { "Selesai ${formatClock(it)}" },
+                            ).joinToString(" · ")
+                            if (progressLine.isNotBlank()) {
+                                Text(progressLine, style = MaterialTheme.typography.labelSmall, color = ForestGreen)
+                            }
                         }
+                    }
+                    if (!r.resolutionOutcome.isNullOrBlank() || !r.resolutionNote.isNullOrBlank() || !r.resolutionPhotoPath.isNullOrBlank()) {
+                        SectionTitle("Hasil penanganan Tim Lapangan")
+                        ResolutionSummaryCard(r, onZoomPhoto = { zoomPhoto = it })
                     }
                     SectionTitle("Catatan pelapor")
                     Text(r.description.ifBlank { "Pelapor tidak menulis catatan." }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF4D4D48))
@@ -259,7 +298,7 @@ fun OfficerDetailScreen(
                         OutlineAction("Tolak", { rejecting = true }, Modifier.weight(0.8f))
                         ActionButton("Tugaskan tim", ActionPink, Color.White, { onAssign(r.id) }, Modifier.weight(1.6f))
                     }
-                    ReportStatus.HANDLED -> {
+                    ReportStatus.HANDLED, ReportStatus.EN_ROUTE, ReportStatus.ON_SITE -> {
                         OutlineAction("Ubah tim", { onAssign(r.id) }, Modifier.weight(1f))
                         ActionButton("Tandai selesai", ForestGreen, Color.White, { viewModel.close(r) }, Modifier.weight(1.4f))
                     }
@@ -274,12 +313,59 @@ fun OfficerDetailScreen(
     if (rejecting) {
         RejectDialog(r, onDismiss = { rejecting = false }, onReject = { reason -> viewModel.reject(r, reason); rejecting = false })
     }
+    zoomPhoto?.let { model ->
+        Dialog(onDismissRequest = { zoomPhoto = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Color(0xE6000000)).clickable { zoomPhoto = null }) {
+                AsyncImage(
+                    model = model,
+                    contentDescription = "Foto bukti ukuran penuh",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                )
+                IconButton(
+                    onClick = { zoomPhoto = null },
+                    modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).size(48.dp).background(Color(0x99000000), CircleShape),
+                ) { Icon(Icons.Rounded.Close, contentDescription = "Tutup foto", tint = Color.White) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddressCard(address: String, onNavigate: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(SurfaceMuted, RoundedCornerShape(18.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Rounded.Place, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(20.dp).padding(top = 2.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Alamat perkiraan lokasi", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                Text(address, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = Ink)
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(CircleShape)
+                .background(ForestGreen)
+                .clickable(role = Role.Button, onClick = onNavigate)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Navigation, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Text("  Arahkan ke lokasi (Rute)", style = MaterialTheme.typography.labelMedium, color = Color.White)
+        }
+    }
 }
 
 private fun statusText(r: Report) = when (r.status) {
     ReportStatus.SUBMITTED, ReportStatus.RECEIVED -> "Menunggu verifikasi"
     ReportStatus.VERIFIED -> "Terverifikasi"
     ReportStatus.HANDLED -> "Tim ditugaskan"
+    ReportStatus.EN_ROUTE -> "Tim menuju lokasi"
+    ReportStatus.ON_SITE -> "Tim tiba di lokasi"
     ReportStatus.CLOSED -> "Selesai"
     ReportStatus.REJECTED -> "Tidak valid"
 }

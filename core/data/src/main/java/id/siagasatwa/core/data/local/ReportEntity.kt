@@ -63,6 +63,13 @@ data class ReportEntity(
     @ColumnInfo(defaultValue = "0") val alertResidents: Boolean = false,
     val assignedAt: Long? = null,
     val assignedBy: String? = null,
+    // Versi 3: progres penanganan oleh Tim Lapangan.
+    val enRouteAt: Long? = null,
+    val arrivedAt: Long? = null,
+    val resolvedAt: Long? = null,
+    val resolutionOutcome: String? = null,
+    val resolutionNote: String? = null,
+    val resolutionPhotoPath: String? = null,
 )
 
 fun ReportEntity.toModel() = Report(
@@ -84,6 +91,12 @@ fun ReportEntity.toModel() = Report(
         )
     },
     updatedAtMillis = updatedAt,
+    enRouteAtMillis = enRouteAt,
+    arrivedAtMillis = arrivedAt,
+    resolvedAtMillis = resolvedAt,
+    resolutionOutcome = resolutionOutcome,
+    resolutionNote = resolutionNote,
+    resolutionPhotoPath = resolutionPhotoPath,
 )
 
 fun Report.toEntity() = ReportEntity(
@@ -101,4 +114,10 @@ fun Report.toEntity() = ReportEntity(
     alertResidents = assignment?.alertResidents ?: false,
     assignedAt = assignment?.assignedAtMillis,
     assignedBy = assignment?.assignedBy,
+    enRouteAt = enRouteAtMillis,
+    arrivedAt = arrivedAtMillis,
+    resolvedAt = resolvedAtMillis,
+    resolutionOutcome = resolutionOutcome,
+    resolutionNote = resolutionNote,
+    resolutionPhotoPath = resolutionPhotoPath,
 )

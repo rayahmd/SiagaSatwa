@@ -25,6 +25,16 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import id.siagasatwa.core.data.local.SosDao
+import id.siagasatwa.core.data.local.SosEventEntity
+import id.siagasatwa.core.data.repository.ReportRepository
+import id.siagasatwa.core.data.repository.TeamRepository
+import id.siagasatwa.core.model.AnimalGroup
+import id.siagasatwa.core.model.EventType
+import id.siagasatwa.core.model.GeoPoint
+import id.siagasatwa.core.model.ReportDraft
+import id.siagasatwa.core.model.RiskLevel
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -44,6 +54,9 @@ class OfficerNavigationTest {
     @get:Rule(order = 1) val compose = createEmptyComposeRule()
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var reportRepository: ReportRepository
+    @Inject lateinit var teamRepository: TeamRepository
+    @Inject lateinit var sosDao: SosDao
     private var scenario: ActivityScenario<MainActivity>? = null
 
     @Before
@@ -57,6 +70,31 @@ class OfficerNavigationTest {
             Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
             Manifest.permission.CAMERA, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO,
         )
+        runBlocking {
+            reportRepository.submit(
+                ReportDraft(
+                    eventType = EventType.CROP_RAID,
+                    animalGroup = AnimalGroup.LARGE_MAMMAL,
+                    userUrgency = RiskLevel.DARURAT,
+                    description = "Uji navigasi petugas",
+                ),
+                GeoPoint(-5.0288, 105.7745, 8f),
+            )
+            teamRepository.addTeam("Tim Uji", "4 personel")
+            sosDao.insert(
+                SosEventEntity(
+                    id = "test-sos-1",
+                    createdAt = System.currentTimeMillis(),
+                    lat = -5.0312,
+                    lng = 105.7718,
+                    accuracyM = 8f,
+                    delivered = true,
+                    userName = "Warga Uji",
+                    userPhone = "081200001111",
+                    resolved = false,
+                ),
+            )
+        }
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
@@ -118,15 +156,15 @@ class OfficerNavigationTest {
         waitText("Inbox Petugas")
 
         // 4. Inbox → Detail laporan → tombol Kembali ke inbox
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Gajah sumatera", substring = true))
-        click("Gajah sumatera", substring = true)
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Mamalia Besar", substring = true))
+        click("Mamalia Besar", substring = true)
         waitText("Bukti & identifikasi")
         compose.onAllNodesWithContentDescription("Kembali ke inbox").onFirst().performClick()
         waitText("Inbox Petugas")
 
         // 5. Inbox → Detail laporan → Buka di peta → Inbox (bottom bar)
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Gajah sumatera", substring = true))
-        click("Gajah sumatera", substring = true)
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Mamalia Besar", substring = true))
+        click("Mamalia Besar", substring = true)
         waitText("Bukti & identifikasi")
         click("Buka di peta")
         waitText("Peta Laporan")
@@ -136,7 +174,7 @@ class OfficerNavigationTest {
         // 6. Inbox → Peta → klik pin → Buka detail → Tugaskan tim → Submit → Kembali ke inbox → Peta lagi (harus Peta, bukan layar Tim ditugaskan!)
         click("Peta")
         waitText("Peta Laporan")
-        compose.onAllNodesWithContentDescription("Darurat: Gajah sumatera", substring = true).onFirst().performClick()
+        compose.onAllNodesWithContentDescription("Darurat: Mamalia Besar", substring = true).onFirst().performClick()
         click("Buka detail")
         waitText("Bukti & identifikasi")
         click("Tugaskan", substring = true)

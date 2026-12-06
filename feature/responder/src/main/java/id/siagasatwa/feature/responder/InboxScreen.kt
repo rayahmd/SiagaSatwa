@@ -64,6 +64,7 @@ fun InboxScreen(
 ) {
     val reports by viewModel.reports.collectAsStateWithLifecycle()
     val sos by viewModel.sos.collectAsStateWithLifecycle()
+    val teams by viewModel.teams.collectAsStateWithLifecycle()
     val me by viewModel.me.collectAsStateWithLifecycle()
     val undo by viewModel.undo.collectAsStateWithLifecycle()
     var rejecting by remember { mutableStateOf<Report?>(null) }
@@ -87,7 +88,9 @@ fun InboxScreen(
                         Text("Buka peta penuh ›", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = PinkDeep)
                     }
                     OfficerMap(
-                        pins = reports.filter { it.isOpen }.map { it.toPin() } + sos.map { it.toPin() },
+                        pins = reports.filter { it.isOpen }.map { it.toPin() } +
+                            sos.map { it.toPin() } +
+                            teams.mapNotNull { it.toPin() },
                         me = me,
                         fallbackCenter = GeoPoint(Regions.DEMO.settlementLat, Regions.DEMO.settlementLng),
                         mapsEnabled = mapsEnabled,

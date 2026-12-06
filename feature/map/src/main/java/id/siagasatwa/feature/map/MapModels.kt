@@ -1,15 +1,16 @@
 package id.siagasatwa.feature.map
 
 import id.siagasatwa.core.model.Report
+import id.siagasatwa.core.model.ResponseTeam
 import id.siagasatwa.core.model.RiskLevel
 import id.siagasatwa.core.model.SosEvent
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sqrt
 
-enum class PinKind { REPORT, SOS }
+enum class PinKind { REPORT, SOS, TEAM }
 
-/** Titik di peta petugas: laporan (posisi satwa bila ada) atau SOS warga. */
+/** Titik di peta petugas: laporan (posisi satwa bila ada), SOS warga, atau posisi Tim Lapangan. */
 data class MapPin(
     val id: String,
     val kind: PinKind,
@@ -17,6 +18,7 @@ data class MapPin(
     val lng: Double,
     val level: RiskLevel?,
     val label: String,
+    val badge: String? = null,
     val uncertaintyM: Double? = null,
     val reporterLat: Double? = null,
     val reporterLng: Double? = null,
@@ -38,6 +40,20 @@ fun SosEvent.toPin() = MapPin(
     id = id, kind = PinKind.SOS, lat = lat, lng = lng, level = RiskLevel.DARURAT,
     label = "SOS ${userName ?: "warga"}", uncertaintyM = accuracyM?.toDouble(),
 )
+
+fun ResponseTeam.toPin(): MapPin? {
+    val la = lat ?: return null
+    val ln = lng ?: return null
+    return MapPin(
+        id = "team:$id",
+        kind = PinKind.TEAM,
+        lat = la,
+        lng = ln,
+        level = null,
+        label = label,
+        badge = code,
+    )
+}
 
 /** Proyeksi ekuirektangular lokal (akurat untuk radius beberapa km). Satuan meter, timur & utara positif. */
 object LocalProjection {

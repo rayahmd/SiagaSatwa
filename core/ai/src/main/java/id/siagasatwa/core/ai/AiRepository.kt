@@ -1,6 +1,7 @@
 package id.siagasatwa.core.ai
 
 import id.siagasatwa.core.model.AnimalGroup
+import id.siagasatwa.core.model.DebugInfo
 import id.siagasatwa.core.model.RiskLevel
 import id.siagasatwa.core.model.SpeciesCandidate
 import id.siagasatwa.core.network.GatewayClient
@@ -110,6 +111,7 @@ class DefaultAiRepository @Inject constructor(
                 val raw = withTimeout(GEMINI_TIMEOUT_MS) { gemini.generate(jpeg, prompt) }
                 val parsed = GeminiPrompt.parse(raw)
                 if (parsed != null) {
+                    DebugInfo.lastAiDebug = null
                     return AiOutcome.Success(parsed.candidates, parsed.draft.ifBlank { fallback }, isDemo = false)
                 }
             } catch (e: AiQuotaException) {

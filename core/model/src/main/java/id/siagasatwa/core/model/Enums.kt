@@ -28,8 +28,10 @@ enum class RiskLevel(val label: String) {
 enum class ReportStatus(val label: String) {
     SUBMITTED("Tersimpan di ponsel"),
     RECEIVED("Diterima"),
-    VERIFIED("Diverifikasi relawan desa"),
-    HANDLED("Ditindaklanjuti petugas BKSDA"),
+    VERIFIED("Diverifikasi petugas"),
+    HANDLED("Tim ditugaskan"),
+    EN_ROUTE("Tim menuju lokasi"),
+    ON_SITE("Tim tiba di lokasi"),
     CLOSED("Selesai"),
     REJECTED("Tidak valid"),
 }
@@ -42,7 +44,7 @@ enum class HeadingAccuracy { HIGH, MEDIUM, LOW, UNRELIABLE }
 
 enum class DescriptionSource { AI_DRAFT, AI_DRAFT_EDITED, MANUAL }
 
-enum class UserRole { WARGA, RELAWAN, PETUGAS }
+enum class UserRole { WARGA, RELAWAN, PETUGAS, TIM }
 
 /** Rentang jarak manual (alternatif S2). Nilai tengah dipakai untuk proyeksi. */
 enum class DistanceBucket(val label: String, val midpointM: Double, val uncertaintyM: Double) {

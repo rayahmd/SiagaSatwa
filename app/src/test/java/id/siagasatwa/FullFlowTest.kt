@@ -239,8 +239,20 @@ class FullFlowTest {
 
         // ---------- 12 Inbox ----------
         waitText("Inbox Petugas")
-        waitText("1 SOS aktif")
+        waitText("Tidak ada SOS")
         shot("inbox")
+
+        // Buat tim respons dulu di Akun Petugas (tanpa tim simulasi).
+        click("Akun")
+        waitText("Akun Petugas")
+        scrollClick("Tambah tim")
+        waitText("Tambah tim respons")
+        type("team_name", "Unit Respon Gajah")
+        type("team_detail", "5 personel · gajah jinak")
+        click("Simpan")
+        waitText("Unit Respon Gajah")
+        click("Inbox")
+        waitText("Inbox Petugas")
 
         // Laporan warga tadi muncul di inbox petugas → 14 Detail.
         lazyScrollClick("Mamalia Besar — masuk kebun/pemukiman ›")
@@ -254,7 +266,7 @@ class FullFlowTest {
         click("Tugaskan tim")
         waitText("Pilih tim")
         shot("tugaskan")
-        click("Unit Respon Gajah (mitra)")
+        click("Unit Respon Gajah")
         click("TUGASKAN TIM")
         waitText("Tim ditugaskan")
         shot("tim_ditugaskan")
@@ -264,15 +276,10 @@ class FullFlowTest {
         waitText("Peta Laporan")
         shot("peta_petugas")
         scrollClick("Darurat")
-        waitDesc("Darurat: Gajah sumatera")
-        compose.onAllNodesWithContentDescription("Darurat: Gajah sumatera", substring = true).onFirst().performClick()
+        waitDesc("Darurat: Mamalia Besar")
+        compose.onAllNodesWithContentDescription("Darurat: Mamalia Besar", substring = true).onFirst().performClick()
         waitText("Buka detail")
         shot("peta_pin_terpilih")
-        scrollClick("SOS")
-        waitDesc("SOS: SOS")
-        compose.onAllNodesWithContentDescription("SOS: SOS", substring = true).onFirst().performClick()
-        waitText("Tandai ditangani")
-        click("Tandai ditangani")
 
         // ---------- 18 Akun petugas ----------
         click("Akun")
@@ -296,7 +303,7 @@ class FullFlowTest {
         waitText("UR menuju lokasi", substring = true)
         shot("laporan_saya_status")
         click("Mamalia Besar")
-        waitText("Unit Respon Gajah (mitra) ditugaskan", substring = true)
+        waitText("Unit Respon Gajah ditugaskan", substring = true)
         shot("detail_warga_ditugaskan")
 
         // SOS terakhir: layar ini punya animasi denyut tanpa henti (uji tidak bisa "idle" sesudahnya).

@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Antrean laporan offline (F9), akun, dan SOS. Catatan: enkripsi SQLCipher (PRD Bagian 10/12) belum
  * dipasang — lihat README bagian "Belum dikerjakan".
  */
-@Database(entities = [ReportEntity::class, SosEventEntity::class, UserEntity::class], version = 2, exportSchema = true)
+@Database(entities = [ReportEntity::class, SosEventEntity::class, UserEntity::class], version = 3, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class SiagaDatabase : RoomDatabase() {
     abstract fun reportDao(): ReportDao
@@ -30,6 +30,21 @@ abstract class SiagaDatabase : RoomDatabase() {
                     .forEach { db.execSQL("ALTER TABLE sos_events ADD COLUMN $it") }
                 db.execSQL(CREATE_USERS)
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_users_email` ON `users` (`email`)")
+            }
+        }
+
+        /** v2 → v3: akun Tim Lapangan (teamId) dan progres penanganan lapangan di tabel reports. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE users ADD COLUMN teamId TEXT")
+                listOf(
+                    "enRouteAt INTEGER",
+                    "arrivedAt INTEGER",
+                    "resolvedAt INTEGER",
+                    "resolutionOutcome TEXT",
+                    "resolutionNote TEXT",
+                    "resolutionPhotoPath TEXT",
+                ).forEach { db.execSQL("ALTER TABLE reports ADD COLUMN $it") }
             }
         }
 

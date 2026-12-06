@@ -45,6 +45,7 @@ import id.siagasatwa.core.data.domain.Regions
 import id.siagasatwa.core.location.GeoMath
 import id.siagasatwa.core.model.GeoPoint
 import id.siagasatwa.core.model.Report
+import id.siagasatwa.core.model.ResponseTeam
 import id.siagasatwa.core.model.RiskLevel
 import id.siagasatwa.core.model.SosEvent
 import id.siagasatwa.core.ui.component.RiskBadge
@@ -73,6 +74,7 @@ fun OfficerMapScreen(
 ) {
     val reports by viewModel.reports.collectAsStateWithLifecycle()
     val sos by viewModel.sos.collectAsStateWithLifecycle()
+    val teams by viewModel.teams.collectAsStateWithLifecycle()
     val me by viewModel.me.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val selectedId by viewModel.selected.collectAsStateWithLifecycle()
@@ -85,12 +87,14 @@ fun OfficerMapScreen(
         MapFilter.DARURAT -> open.filter { it.riskLevel == RiskLevel.DARURAT }
         MapFilter.WASPADA -> open.filter { it.riskLevel == RiskLevel.WASPADA }
         MapFilter.OBSERVASI -> open.filter { it.riskLevel == RiskLevel.OBSERVASI }
-        MapFilter.SOS -> emptyList()
+        MapFilter.SOS, MapFilter.TIM -> emptyList()
     }
     val shownSos = if (filter == MapFilter.ALL || filter == MapFilter.SOS) sos else emptyList()
-    val pins = shownReports.map { it.toPin() } + shownSos.map { it.toPin() }
+    val shownTeams = if (filter == MapFilter.ALL || filter == MapFilter.TIM) teams.filter { it.hasLocation } else emptyList()
+    val pins = shownReports.map { it.toPin() } + shownSos.map { it.toPin() } + shownTeams.mapNotNull { it.toPin() }
     val selectedReport = shownReports.firstOrNull { it.id == selectedId }
     val selectedSos = shownSos.firstOrNull { it.id == selectedId }
+    val selectedTeam = shownTeams.firstOrNull { "team:${it.id}" == selectedId }
 
     Box(Modifier.fillMaxSize().background(Color(0xFFF1EEDC))) {
         OfficerMap(
@@ -136,6 +140,7 @@ fun OfficerMapScreen(
                         MapFilter.DARURAT, MapFilter.SOS -> SiagaTheme.status.darurat
                         MapFilter.WASPADA -> SiagaTheme.status.waspada
                         MapFilter.OBSERVASI -> SiagaTheme.status.observasi
+                        MapFilter.TIM -> Color(0xFF1D63B8)
                     }
                     Pill(
                         f.label,
@@ -158,6 +163,13 @@ fun OfficerMapScreen(
                 selectedSos, me, onClose = { viewModel.select(null) },
                 onCall = selectedSos.userPhone?.let { phone -> { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phone.filter { c -> c.isDigit() || c == '+' }}"))) } },
                 onResolve = { viewModel.resolveSos(selectedSos.id) }, modifier = sheetModifier,
+            )
+            selectedTeam != null -> TeamPinSheet(
+                team = selectedTeam,
+                activeTasks = open.count { it.assignment?.team?.id == selectedTeam.id },
+                me = me,
+                onClose = { viewModel.select(null) },
+                modifier = sheetModifier,
             )
             pins.isEmpty() -> Text(
                 "Tidak ada titik untuk filter ini.",
@@ -216,6 +228,29 @@ private fun SosSheet(e: SosEvent, me: GeoPoint?, onClose: () -> Unit, onCall: ((
             if (onCall != null) ActionButton("Telepon", SiagaTheme.status.darurat, Color.White, onCall, Modifier.weight(1f))
             ActionButton("Tandai ditangani", Ink, Color.White, onResolve, Modifier.weight(1f))
         }
+    }
+}
+
+@Composable
+private fun TeamPinSheet(team: ResponseTeam, activeTasks: Int, me: GeoPoint?, onClose: () -> Unit, modifier: Modifier) {
+    SheetFrame(onClose, modifier) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Pill("TIM · ${team.code}", Color(0xFF1D63B8), Color.White, dot = Color.White)
+            team.locationUpdatedAtMillis?.let {
+                Text("Update ${formatRelative(it)}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            }
+        }
+        Text(team.label, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold))
+        Text(team.detail, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Text(
+            listOfNotNull(
+                team.locationLabel,
+                if (team.hasLocation) distanceLabel(me, team.lat!!, team.lng!!) else null,
+                "$activeTasks tugas aktif",
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = Ink,
+        )
     }
 }
 

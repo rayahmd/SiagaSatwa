@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.siagasatwa.core.location.GeoMath
 import id.siagasatwa.core.model.Assignment
 import id.siagasatwa.core.model.AssignmentInstructions
 import id.siagasatwa.core.model.Report
@@ -68,6 +69,7 @@ import id.siagasatwa.core.ui.theme.SurfaceMuted
 import id.siagasatwa.core.ui.theme.TintLime
 import id.siagasatwa.core.ui.theme.TintPeach
 import id.siagasatwa.core.ui.theme.TintPink
+import id.siagasatwa.core.ui.theme.TintSage
 
 /** 15 — Tugaskan tim: pilih tim, instruksi, catatan, peringatan warga 2 km. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -79,6 +81,7 @@ fun AssignScreen(
     viewModel: AssignViewModel = hiltViewModel(),
 ) {
     val report by viewModel.report.collectAsStateWithLifecycle()
+    val teamOptions by viewModel.teamOptions.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val preview by viewModel.alertPreview.collectAsStateWithLifecycle()
     val r = report ?: return
@@ -110,8 +113,19 @@ fun AssignScreen(
             }
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Label("Pilih tim")
-                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ResponseTeam.entries.forEach { t -> TeamCard(t, t == form.team) { viewModel.team(t) } }
+                if (teamOptions.isEmpty()) {
+                    Text(
+                        "Belum ada tim respons. Tambahkan tim dulu di tab Akun Petugas.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkMuted,
+                        modifier = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp)).padding(14.dp),
+                    )
+                } else {
+                    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        teamOptions.forEach { opt ->
+                            TeamCard(opt, opt.team.id == form.team?.id) { viewModel.team(opt.team) }
+                        }
+                    }
                 }
                 Label("Instruksi")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,7 +189,7 @@ fun AssignScreen(
         }
         HorizontalDivider(color = Divider)
         Box(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
-            SolidPillButton("TUGASKAN TIM", onClick = viewModel::submit, loading = form.busy, enabled = form.instructions.isNotEmpty())
+            SolidPillButton("TUGASKAN TIM", onClick = viewModel::submit, loading = form.busy, enabled = form.team != null && teamOptions.isNotEmpty() && form.instructions.isNotEmpty())
         }
     }
 }
@@ -186,11 +200,13 @@ private fun Label(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TeamCard(t: ResponseTeam, selected: Boolean, onClick: () -> Unit) {
-    val tint = when (t) {
-        ResponseTeam.VILLAGE -> TintLime
-        ResponseTeam.ELEPHANT_UNIT -> TintPeach
-        ResponseTeam.BKSDA -> TintPink
+private fun TeamCard(option: TeamOption, selected: Boolean, onClick: () -> Unit) {
+    val t = option.team
+    val tint = when (t.id) {
+        ResponseTeam.VILLAGE.id -> TintLime
+        ResponseTeam.ELEPHANT_UNIT.id -> TintPeach
+        ResponseTeam.BKSDA.id -> TintPink
+        else -> TintSage
     }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White)
@@ -204,11 +220,24 @@ private fun TeamCard(t: ResponseTeam, selected: Boolean, onClick: () -> Unit) {
         }
         Column(Modifier.weight(1f)) {
             Text(t.label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp))
-            Text(t.detail, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            if (option.distanceM != null) {
+                val place = t.locationLabel?.let { " · $it" }.orEmpty()
+                Text(
+                    "${GeoMath.formatDistance(option.distanceM)} dari TKP$place",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ForestGreen,
+                )
+            } else {
+                Text(t.detail, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text("± ${t.etaMinutes} mnt", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold))
-            Text("perkiraan tiba", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal, fontSize = 10.sp), color = InkMuted)
+            Text("± ${option.etaMinutes} mnt", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold))
+            Text(
+                if (option.isDynamicEta) "dari posisi tim" else "perkiraan awal",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal, fontSize = 10.sp),
+                color = if (option.isDynamicEta) ForestGreen else InkMuted,
+            )
         }
     }
 }

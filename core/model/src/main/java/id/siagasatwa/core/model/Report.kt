@@ -65,6 +65,13 @@ data class Report(
     val rejectReason: String? = null,
     val assignment: Assignment? = null,
     val updatedAtMillis: Long = occurredAtMillis,
+    /** Progres penanganan oleh Tim Lapangan. */
+    val enRouteAtMillis: Long? = null,
+    val arrivedAtMillis: Long? = null,
+    val resolvedAtMillis: Long? = null,
+    val resolutionOutcome: String? = null,
+    val resolutionNote: String? = null,
+    val resolutionPhotoPath: String? = null,
 ) {
     /** Kandidat pilihan pelapor disimpan di urutan pertama. */
     val topSpecies: SpeciesCandidate? get() = speciesAi.firstOrNull()

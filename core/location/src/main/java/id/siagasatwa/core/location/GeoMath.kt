@@ -1,8 +1,10 @@
 package id.siagasatwa.core.location
 
+import java.util.Locale
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -46,6 +48,26 @@ object GeoMath {
             cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLng / 2) * sin(dLng / 2)
         return 2 * EARTH_RADIUS_M * atan2(sqrt(a), sqrt(1 - a))
     }
+
+    /**
+     * Estimasi waktu tiba (ETA) dalam menit dari jarak garis lurus [distanceM].
+     * Memakai faktor jalur darat 1,3x, kecepatan rata-rata 30 km/jam, dan waktu persiapan 3 menit.
+     */
+    fun estimateEtaMinutes(
+        distanceM: Double,
+        speedKmh: Double = 30.0,
+        roadFactor: Double = 1.3,
+        prepMinutes: Int = 3,
+    ): Int {
+        val roadKm = (distanceM.coerceAtLeast(0.0) / 1000.0) * roadFactor
+        val travelMinutes = (roadKm / speedKmh) * 60.0
+        return (travelMinutes + prepMinutes).roundToInt().coerceIn(2, 240)
+    }
+
+    /** Format jarak ringkas untuk tampilan (mis. "450 m" atau "3,4 km"). */
+    fun formatDistance(distanceM: Double): String =
+        if (distanceM >= 1000.0) "${"%.1f".format(Locale("id", "ID"), distanceM / 1000.0)} km"
+        else "${distanceM.roundToInt()} m"
 
     private val cardinals = listOf("Utara", "Timur Laut", "Timur", "Tenggara", "Selatan", "Barat Daya", "Barat", "Barat Laut")
     private val cardinalsShort = listOf("U", "TL", "T", "TG", "S", "BD", "B", "BL")

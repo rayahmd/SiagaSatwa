@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -82,8 +84,8 @@ fun SentScreen(onClose: () -> Unit, onOpenReport: (String) -> Unit, viewModel: S
     val offline = r.status == ReportStatus.SUBMITTED && r.syncState != SyncState.SYNCED
 
     Column(
-        Modifier.fillMaxSize().background(Color.White).statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxSize().background(Color.White).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Close, contentDescription = "Tutup") }
@@ -108,7 +110,7 @@ fun SentScreen(onClose: () -> Unit, onOpenReport: (String) -> Unit, viewModel: S
                 colors = SwitchDefaults.colors(checkedTrackColor = ActionPink),
             )
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(4.dp))
         PillButton("Lihat laporan", onClick = { onOpenReport(r.id) })
         OutlinePillButton("Kembali ke Beranda", onClick = onClose, modifier = Modifier.fillMaxWidth())
     }
@@ -141,14 +143,23 @@ private fun Timeline(r: Report, offline: Boolean) {
     val steps = if (offline) {
         listOf("Tersimpan di ponsel", "Menunggu sinyal", "Diterima petugas", "Selesai")
     } else {
-        listOf(ReportStatus.RECEIVED.label, ReportStatus.VERIFIED.label, ReportStatus.HANDLED.label, ReportStatus.CLOSED.label)
+        listOf(
+            ReportStatus.RECEIVED.label,
+            ReportStatus.VERIFIED.label,
+            ReportStatus.HANDLED.label,
+            ReportStatus.EN_ROUTE.label,
+            ReportStatus.ON_SITE.label,
+            ReportStatus.CLOSED.label,
+        )
     }
     val current = when {
         offline -> 1
         r.status == ReportStatus.RECEIVED -> 1
         r.status == ReportStatus.VERIFIED -> 2
         r.status == ReportStatus.HANDLED -> 3
-        r.status == ReportStatus.CLOSED -> 4
+        r.status == ReportStatus.EN_ROUTE -> 4
+        r.status == ReportStatus.ON_SITE -> 5
+        r.status == ReportStatus.CLOSED -> 6
         else -> 1
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -1,6 +1,8 @@
 package id.siagasatwa.feature.responder
 
 import android.content.Intent
+import id.siagasatwa.core.ui.component.appearIn
+import androidx.compose.foundation.lazy.itemsIndexed
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -99,19 +101,19 @@ fun InboxScreen(
                     )
                 }
             }
-            items(sos, key = { "sos-${it.id}" }) { e ->
+            itemsIndexed(sos, key = { _, e -> "sos-${e.id}" }) { i, e ->
                 SosCard(
                     e,
                     onMap = { onOpenMap("SOS", e.id) },
                     onCall = e.userPhone?.let { phone -> { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phone.filter { c -> c.isDigit() || c == '+' }}"))) } },
                     onResolve = { viewModel.resolveSos(e) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.animateItem().appearIn(i).padding(horizontal = 16.dp),
                 )
             }
             if (reports.isEmpty()) {
                 item { Text("Belum ada laporan masuk.", style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.padding(24.dp)) }
             }
-            items(reports, key = { it.id }) { r ->
+            itemsIndexed(reports, key = { _, r -> r.id }) { i, r ->
                 InboxCard(
                     r,
                     onOpen = { onOpenReport(r.id) },
@@ -120,7 +122,7 @@ fun InboxScreen(
                     onReject = { rejecting = r },
                     onClose = { viewModel.close(r) },
                     onReopen = { viewModel.reopen(r) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.animateItem().appearIn(sos.size + i).padding(horizontal = 16.dp),
                 )
             }
         }

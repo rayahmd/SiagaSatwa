@@ -1,6 +1,15 @@
 package id.siagasatwa.ui.nav
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import id.siagasatwa.core.ui.component.SiagaMotion
+import id.siagasatwa.core.ui.component.animatedTabColor
+import id.siagasatwa.core.ui.component.pressScale
+import id.siagasatwa.core.ui.component.tabBounce
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +54,12 @@ fun SiagaBottomBar(
             Item(Icons.Rounded.Home, "Beranda", current == Routes.HOME, onHome, Modifier.weight(1f))
             Item(Icons.AutoMirrored.Rounded.List, "Laporan saya", current == Routes.REPORTS, onReports, Modifier.weight(1f))
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                IconButton(onClick = onLapor, modifier = Modifier.size(52.dp).background(ActionPink, RoundedCornerShape(16.dp))) {
+                val laporPress = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = onLapor,
+                    interactionSource = laporPress,
+                    modifier = Modifier.size(52.dp).pressScale(laporPress, pressedScale = 0.9f).background(ActionPink, RoundedCornerShape(16.dp)),
+                ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Lapor Cepat", tint = Color.White)
                 }
             }
@@ -60,8 +74,13 @@ private fun Item(icon: ImageVector, label: String, active: Boolean, onClick: () 
     Box(modifier, contentAlignment = Alignment.Center) {
         IconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(icon, contentDescription = label, tint = if (active) ActionPink else Color(0xFF8A8A85))
-                Box(Modifier.size(5.dp).background(if (active) ActionPink else Color.Transparent, CircleShape))
+                val tint = animatedTabColor(active)
+                // Titik penanda tab aktif tumbuh/menyusut, bukan muncul mendadak.
+                val dot by animateDpAsState(if (active) 5.dp else 0.dp, tween(SiagaMotion.MEDIUM), label = "tabDot")
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.tabBounce(active))
+                Box(Modifier.size(5.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(dot).background(ActionPink, CircleShape))
+                }
             }
         }
     }

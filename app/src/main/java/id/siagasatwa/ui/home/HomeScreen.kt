@@ -1,6 +1,7 @@
 package id.siagasatwa.ui.home
 
 import androidx.compose.foundation.background
+import id.siagasatwa.core.ui.component.appearIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,7 +151,7 @@ fun HomeScreen(
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(SafetyGuides.all) { i, g ->
                 Column(
-                    Modifier.width(140.dp).height(188.dp).clip(RoundedCornerShape(24.dp)).background(g.animal.tint)
+                    Modifier.appearIn(i, offsetDp = 24).width(140.dp).height(188.dp).clip(RoundedCornerShape(24.dp)).background(g.animal.tint)
                         .clickable(role = Role.Button) { onGuide(i) },
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {

@@ -1,6 +1,8 @@
 package id.siagasatwa.feature.responder
 
 import androidx.compose.foundation.background
+import id.siagasatwa.core.ui.component.animatedTabColor
+import id.siagasatwa.core.ui.component.tabBounce
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,13 +86,13 @@ fun OfficerBottomBar(current: OfficerTab?, onInbox: () -> Unit, onMap: () -> Uni
 
 @Composable
 private fun NavItem(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val color = if (active) ActionPink else Color(0xFF8A8A85)
+    val color = animatedTabColor(active)
     Column(
         modifier.heightIn(min = 56.dp).clickable(role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = color)
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.tabBounce(active))
         Text(label, fontSize = 11.sp, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = color)
     }
 }

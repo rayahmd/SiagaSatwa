@@ -1,6 +1,10 @@
 package id.siagasatwa.feature.responder
 
 import androidx.compose.foundation.background
+import id.siagasatwa.core.ui.component.appearIn
+import androidx.compose.foundation.lazy.itemsIndexed
+import id.siagasatwa.core.ui.component.animatedTabColor
+import id.siagasatwa.core.ui.component.tabBounce
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,13 +87,13 @@ fun TeamBottomBar(current: TeamTab?, onTasks: () -> Unit, onMap: () -> Unit, onA
 
 @Composable
 private fun TeamNavItem(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val color = if (active) ActionPink else Color(0xFF8A8A85)
+    val color = animatedTabColor(active)
     Column(
         modifier.heightIn(min = 56.dp).clickable(role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = color)
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.tabBounce(active))
         Text(label, fontSize = 11.sp, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = color)
     }
 }
@@ -167,13 +171,13 @@ fun TeamTasksScreen(
                 }
             }
         }
-        items(shown, key = { it.id }) { report ->
+        itemsIndexed(shown, key = { _, r -> r.id }) { i, report ->
             TeamTaskCard(
                 report = report,
                 onOpen = { onOpenTask(report.id) },
                 onEnRoute = { viewModel.markEnRoute(report.id) },
                 onOnSite = { viewModel.markOnSite(report.id) },
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.animateItem().appearIn(i).padding(horizontal = 16.dp),
             )
         }
     }

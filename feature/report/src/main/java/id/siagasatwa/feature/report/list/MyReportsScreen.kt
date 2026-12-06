@@ -1,6 +1,8 @@
 package id.siagasatwa.feature.report.list
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.itemsIndexed
+import id.siagasatwa.core.ui.component.appearIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,7 +102,9 @@ fun MyReportsScreen(onOpen: (String) -> Unit, viewModel: MyReportsViewModel = hi
                 }
             }
         }
-        items(reports, key = { it.id }) { r -> ReportRow(r) { onOpen(r.id) } }
+        itemsIndexed(reports, key = { _, r -> r.id }) { i, r ->
+            Box(Modifier.animateItem().appearIn(i)) { ReportRow(r) { onOpen(r.id) } }
+        }
     }
 }
 

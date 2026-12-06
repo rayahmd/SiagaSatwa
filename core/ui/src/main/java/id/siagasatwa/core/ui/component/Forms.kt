@@ -1,6 +1,8 @@
 package id.siagasatwa.core.ui.component
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -124,27 +127,34 @@ fun SolidPillButton(
     loading: Boolean = false,
     color: Color = ActionPink,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
-        modifier = modifier.fillMaxWidth().height(54.dp),
+        modifier = modifier.fillMaxWidth().height(54.dp).pressScale(interaction),
+        interactionSource = interaction,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = color, disabledContainerColor = color.copy(alpha = 0.45f), disabledContentColor = Color.White),
     ) {
-        if (loading) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
-        } else {
-            Text(text, style = MaterialTheme.typography.labelLarge.copy(letterSpacing = MaterialTheme.typography.labelMedium.letterSpacing))
+        // Teks dan indikator proses bergantian dengan memudar, bukan berganti mendadak.
+        Crossfade(targetState = loading, label = "solidPillLoading") { busy ->
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
+            } else {
+                Text(text, style = MaterialTheme.typography.labelLarge.copy(letterSpacing = MaterialTheme.typography.labelMedium.letterSpacing))
+            }
         }
     }
 }
 
 @Composable
 fun GoogleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val interaction = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(52.dp),
+        modifier = modifier.fillMaxWidth().height(52.dp).pressScale(interaction),
+        interactionSource = interaction,
         shape = CircleShape,
         border = BorderStroke(1.dp, FieldBorder),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Ink),

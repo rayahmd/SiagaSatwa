@@ -1,5 +1,8 @@
 package id.siagasatwa.core.ui.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,8 +37,8 @@ fun riskTextColor(level: RiskLevel): Color = when (level) {
 /** Badge pil berisi level, teks kontras (WASPADA memakai teks gelap). */
 @Composable
 fun RiskBadge(level: RiskLevel, modifier: Modifier = Modifier) {
-    val bg = riskColor(level)
-    val fg = if (level == RiskLevel.WASPADA) Color(0xFF1B1B1B) else Color.White
+    val bg by animateColorAsState(riskColor(level), tween(SiagaMotion.MEDIUM), label = "riskBadgeBg")
+    val fg by animateColorAsState(if (level == RiskLevel.WASPADA) Color(0xFF1B1B1B) else Color.White, tween(SiagaMotion.MEDIUM), label = "riskBadgeFg")
     Text(
         text = level.label.uppercase(),
         color = fg,
@@ -61,10 +64,12 @@ fun RiskDotLabel(level: RiskLevel, trailing: String? = null, modifier: Modifier 
 
 @Composable
 fun TagChip(text: String, background: Color, contentColor: Color = Color(0xFF1B1B1B), modifier: Modifier = Modifier) {
+    val bg by animateColorAsState(background, tween(SiagaMotion.MEDIUM), label = "tagChipBg")
+    val fg by animateColorAsState(contentColor, tween(SiagaMotion.MEDIUM), label = "tagChipFg")
     Text(
         text = text,
-        color = contentColor,
+        color = fg,
         style = MaterialTheme.typography.labelSmall,
-        modifier = modifier.background(background, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = modifier.background(bg, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }

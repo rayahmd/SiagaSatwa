@@ -1,5 +1,14 @@
 package id.siagasatwa.ui.nav
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,6 +22,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -55,6 +65,7 @@ import id.siagasatwa.feature.safety.GuideScreen
 import id.siagasatwa.feature.safety.SosScreen
 import id.siagasatwa.ui.home.HomeScreen
 import id.siagasatwa.ui.onboarding.OnboardingScreen
+import id.siagasatwa.core.ui.component.SiagaMotion
 import id.siagasatwa.ui.splash.SplashScreen
 
 @HiltViewModel
@@ -179,7 +190,14 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
     ) { padding ->
         val bottom = if (citizenBar || officerBar || teamBar) padding.calculateBottomPadding() else 0.dp
         Box(Modifier.fillMaxSize().padding(bottom = bottom)) {
-            NavHost(navController = nav, startDestination = Routes.SPLASH) {
+            NavHost(
+                navController = nav,
+                startDestination = Routes.SPLASH,
+                enterTransition = { screenEnter(forward = true) },
+                exitTransition = { screenExit(forward = true) },
+                popEnterTransition = { screenEnter(forward = false) },
+                popExitTransition = { screenExit(forward = false) },
+            ) {
                 composable(Routes.SPLASH) {
                     SplashScreen(onStart = { next -> nav.navigate(next) { popUpTo(Routes.SPLASH) { inclusive = true } } })
                 }
@@ -341,5 +359,43 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                 }
             }
         }
+    }
+}
+
+/* ---------- Transisi antar layar ---------- */
+
+/** Semua rute yang punya navigasi bawah: pindah antar-tab cukup memudar, tanpa geser. */
+private val allTabRoutes = Routes.tabRoutes + Routes.officerTabRoutes + Routes.teamTabRoutes
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
+    initialState.destination.route in allTabRoutes && targetState.destination.route in allTabRoutes
+
+/** Splash → layar pertama memakai pudar + sedikit membesar agar terasa "terbuka". */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.fromSplash(): Boolean =
+    initialState.destination.route == Routes.SPLASH
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenEnter(forward: Boolean): EnterTransition {
+    val fade = fadeIn(tween(SiagaMotion.MEDIUM, easing = FastOutSlowInEasing))
+    return when {
+        fromSplash() -> fade + scaleIn(tween(SiagaMotion.MEDIUM + 100, easing = FastOutSlowInEasing), initialScale = 0.96f)
+        isTabSwitch() -> fadeIn(tween(SiagaMotion.SHORT + 40))
+        else -> fade + slideIntoContainer(
+            towards = if (forward) AnimatedContentTransitionScope.SlideDirection.Start else AnimatedContentTransitionScope.SlideDirection.End,
+            animationSpec = tween(SiagaMotion.MEDIUM, easing = FastOutSlowInEasing),
+            initialOffset = { it / 6 },
+        )
+    }
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenExit(forward: Boolean): ExitTransition {
+    val fade = fadeOut(tween(SiagaMotion.SHORT))
+    return when {
+        fromSplash() -> fade
+        isTabSwitch() -> fadeOut(tween(SiagaMotion.SHORT - 40))
+        else -> fade + slideOutOfContainer(
+            towards = if (forward) AnimatedContentTransitionScope.SlideDirection.Start else AnimatedContentTransitionScope.SlideDirection.End,
+            animationSpec = tween(SiagaMotion.MEDIUM, easing = FastOutSlowInEasing),
+            targetOffset = { it / 10 },
+        ) + scaleOut(tween(SiagaMotion.MEDIUM), targetScale = 0.98f)
     }
 }

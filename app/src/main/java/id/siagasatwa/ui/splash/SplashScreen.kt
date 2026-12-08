@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,25 +37,37 @@ import id.siagasatwa.core.ui.theme.ForestGreen
 import id.siagasatwa.ui.nav.Routes
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 @HiltViewModel
 class SplashViewModel @Inject constructor(prefs: UserPreferences, auth: AuthRepository) : ViewModel() {
-    /** Tujuan setelah MULAI: login dulu; lalu izin (sekali per ponsel), Beranda (warga) atau Inbox (petugas). */
+    /** Tujuan setelah splash: login dulu; lalu izin (sekali per ponsel), Beranda (warga), Inbox (petugas), atau Tugas (tim). */
     val next = combine(prefs.settings, auth.currentUser) { settings, user ->
         when {
             user == null -> Routes.LOGIN
             user.isOfficer -> Routes.INBOX
+            user.isTeam -> Routes.TEAM_TASKS
             !settings.onboardingDone -> Routes.ONBOARDING
             else -> Routes.HOME
         }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Bila sudah login, langsung lompat ke halaman utama tanpa jeda jaringan atau klik "Mulai". */
+    val autoTarget = next.map { route ->
+        if (route != null && route != Routes.LOGIN) route else null
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
 
 @Composable
 fun SplashScreen(onStart: (String) -> Unit, viewModel: SplashViewModel = hiltViewModel()) {
     val next by viewModel.next.collectAsStateWithLifecycle()
+    val autoTarget by viewModel.autoTarget.collectAsStateWithLifecycle()
+
+    LaunchedEffect(autoTarget) {
+        autoTarget?.let(onStart)
+    }
     Box(Modifier.fillMaxSize().background(ForestGreen)) {
         Box(Modifier.size(220.dp).offset(x = 230.dp, y = (-20).dp).background(Color(0xFF2E7044), CircleShape))
         Box(Modifier.size(260.dp).align(Alignment.BottomStart).offset(x = (-70).dp, y = (-60).dp).background(Color(0xFF2E7044), CircleShape))
@@ -78,11 +91,13 @@ fun SplashScreen(onStart: (String) -> Unit, viewModel: SplashViewModel = hiltVie
                 modifier = Modifier.widthIn(max = 280.dp),
             )
         }
-        PillButton(
-            text = "Mulai",
-            onClick = { next?.let(onStart) },
-            enabled = next != null,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 80.dp, vertical = 56.dp),
-        )
+        // Tombol "Mulai" hanya tampil bila belum login; pengguna yang sudah login langsung masuk otomatis.
+        if (next == Routes.LOGIN) {
+            PillButton(
+                text = "Mulai",
+                onClick = { onStart(Routes.LOGIN) },
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 80.dp, vertical = 56.dp),
+            )
+        }
     }
 }

@@ -12,7 +12,7 @@ object TriageRules {
 
     data class Result(val level: RiskLevel, val reason: String)
 
-    private val dangerousNearHomes = listOf("harimau", "macan", "gajah", "beruang", "buaya")
+    private val dangerousNearHomes = listOf("harimau", "macan", "gajah", "beruang", "buaya", "komodo", "kobra", "badak")
     private const val NEAR_HOME_M = 200.0
 
     fun evaluate(

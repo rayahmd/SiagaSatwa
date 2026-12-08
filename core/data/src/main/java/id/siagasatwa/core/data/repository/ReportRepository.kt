@@ -14,9 +14,11 @@ import id.siagasatwa.core.data.local.toModel
 import id.siagasatwa.core.data.notify.LocalNotifier
 import id.siagasatwa.core.data.remote.ReportRemoteDataSource
 import id.siagasatwa.core.data.sync.SyncScheduler
+import id.siagasatwa.core.location.AddressResolver
 import id.siagasatwa.core.location.GeoMath
 import id.siagasatwa.core.model.Assignment
 import id.siagasatwa.core.model.DistanceMethod
+import id.siagasatwa.core.model.EventType
 import id.siagasatwa.core.model.GeoPoint
 import id.siagasatwa.core.model.Report
 import id.siagasatwa.core.model.ReportDraft
@@ -39,6 +41,8 @@ interface ReportRepository {
     /** Laporan milik akun yang sedang masuk. */
     fun observeMine(): Flow<List<Report>>
     fun observeInbox(): Flow<List<Report>>
+    /** Tugas yang ditugaskan ke Tim Lapangan tertentu. */
+    fun observeTeamTasks(teamId: String): Flow<List<Report>>
     fun observe(id: String): Flow<Report?>
     fun observeActiveSos(): Flow<List<SosEvent>>
     suspend fun submit(draft: ReportDraft, location: GeoPoint): Report
@@ -51,6 +55,8 @@ interface ReportRepository {
     suspend fun seedHistoryFor(userId: String, name: String)
     /** Petugas: tarik laporan & SOS terbaru dari server ke Room. */
     suspend fun refreshInbox()
+    /** Tim Lapangan: tarik tugas yang ditugaskan ke email tim dari server ke Room. */
+    suspend fun refreshTeamTasks(teamEmail: String)
     /** Warga: tarik status terbaru laporannya sendiri dari server (mode Firebase). */
     suspend fun refreshMine()
 
@@ -70,6 +76,13 @@ interface ReportRepository {
     suspend fun resolveSos(id: String)
     /** Urungkan keputusan petugas: kembalikan laporan ke salinan sebelum keputusan. */
     suspend fun restore(previous: Report)
+
+    // Progres penanganan Tim Lapangan
+    suspend fun markEnRoute(id: String)
+    suspend fun markOnSite(id: String)
+    suspend fun completeTask(id: String, outcome: String, note: String, photoPath: String? = null)
+    /** Perbarui assignedTeamEmail di laporan terbuka bila Petugas mengganti email akun tim. */
+    suspend fun syncAssignedTeamEmail(teamId: String, accountEmail: String?)
 }
 
 @Singleton
@@ -81,6 +94,7 @@ class DefaultReportRepository @Inject constructor(
     private val prefs: UserPreferences,
     private val scheduler: SyncScheduler,
     private val notifier: LocalNotifier,
+    private val addressResolver: AddressResolver,
 ) : ReportRepository {
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -89,6 +103,8 @@ class DefaultReportRepository @Inject constructor(
     }
 
     override fun observeInbox() = dao.observeInbox().map { list -> list.map { it.toModel() } }
+    override fun observeTeamTasks(teamId: String): Flow<List<Report>> =
+        dao.observeInbox().map { list -> list.map { it.toModel() }.filter { it.assignment?.team?.id == teamId } }
     override fun observe(id: String) = dao.observe(id).map { it?.toModel() }
 
     override fun observeActiveSos(): Flow<List<SosEvent>> =
@@ -99,23 +115,34 @@ class DefaultReportRepository @Inject constructor(
         val eventType = requireNotNull(draft.eventType) { "Jenis kejadian wajib dipilih" }
         val now = System.currentTimeMillis()
         val seq = dao.countSince(DisplayCode.startOfDay(now)) + 1
-        val candidates = draft.aiCandidates.let { list ->
-            val chosen = list.getOrNull(draft.selectedCandidate)
-            if (chosen == null) list else listOf(chosen) + (list - chosen)
-        }
+        val candidates = draft.manualSpecies?.let { listOf(it) }
+            ?: draft.aiCandidates.let { list ->
+                val chosen = list.getOrNull(draft.selectedCandidate)
+                if (chosen == null) list else listOf(chosen) + (list - chosen)
+            }
         val aim = draft.aim
         val region = Regions.DEMO
         val targetLat = aim?.animalLat ?: location.lat
         val targetLng = aim?.animalLng ?: location.lng
+        val distanceToSettlementM = when {
+            aim != null -> aim.distanceM
+            eventType == EventType.CROP_RAID || eventType == EventType.PROPERTY_DAMAGE -> 0.0
+            else -> null
+        }
         val triage = TriageRules.evaluate(
             userUrgency = draft.userUrgency,
             eventType = eventType,
             species = candidates.firstOrNull()?.species,
             isProtected = candidates.firstOrNull()?.isProtected == true,
-            distanceToSettlementM = GeoMath.haversineM(targetLat, targetLng, region.settlementLat, region.settlementLng),
+            distanceToSettlementM = distanceToSettlementM,
         )
         val user = prefs.currentUserId.first()?.let { users.get(it) }
         val anonymous = prefs.settings.first().anonymous
+        val resolvedAddress = if (!location.isDemo) addressResolver.resolve(targetLat, targetLng) else null
+        val locLabel = resolvedAddress
+            ?: user?.domicile?.takeIf { it.isNotBlank() }
+            ?: if (location.isDemo) region.name
+            else "${"%.4f".format(java.util.Locale.US, targetLat)}, ${"%.4f".format(java.util.Locale.US, targetLng)}"
         val report = Report(
             id = UUID.randomUUID().toString(),
             displayCode = DisplayCode.generate(now, seq),
@@ -148,7 +175,7 @@ class DefaultReportRepository @Inject constructor(
             status = ReportStatus.SUBMITTED,
             confirmationsCount = 0,
             syncState = SyncState.PENDING,
-            locationLabel = region.name,
+            locationLabel = locLabel,
             reporterName = if (anonymous) null else user?.name,
             reporterPhone = if (anonymous) null else user?.phone?.ifBlank { null },
         )
@@ -201,7 +228,12 @@ class DefaultReportRepository @Inject constructor(
             ),
             mapOf(
                 "status" to ReportStatus.HANDLED.name,
-                "assignedTeam" to assignment.team.name,
+                "assignedTeam" to assignment.team.id,
+                "assignedTeamLabel" to assignment.team.label,
+                "assignedTeamCode" to assignment.team.code,
+                "assignedTeamDetail" to assignment.team.detail,
+                "assignedTeamEta" to assignment.team.etaMinutes,
+                "assignedTeamEmail" to assignment.team.accountEmail?.trim()?.lowercase()?.takeIf { it.isNotBlank() },
                 "assignInstructions" to assignment.instructions,
                 "assignNote" to assignment.note,
                 "alertResidents" to assignment.alertResidents,
@@ -221,7 +253,109 @@ class DefaultReportRepository @Inject constructor(
 
     override suspend fun reopen(id: String) {
         val e = dao.get(id) ?: return
-        save(e.copy(status = ReportStatus.RECEIVED, rejectReason = null), mapOf("status" to ReportStatus.RECEIVED.name, "rejectReason" to null))
+        save(
+            e.copy(
+                status = ReportStatus.RECEIVED,
+                rejectReason = null,
+                enRouteAt = null,
+                arrivedAt = null,
+                resolvedAt = null,
+                resolutionOutcome = null,
+                resolutionNote = null,
+                resolutionPhotoPath = null,
+            ),
+            mapOf(
+                "status" to ReportStatus.RECEIVED.name,
+                "rejectReason" to null,
+                "enRouteAt" to null,
+                "arrivedAt" to null,
+                "resolvedAt" to null,
+                "resolutionOutcome" to null,
+                "resolutionNote" to null,
+                "resolutionPhotoBase64" to null,
+            ),
+        )
+    }
+
+    override suspend fun markEnRoute(id: String) {
+        val e = dao.get(id) ?: return
+        val now = System.currentTimeMillis()
+        val updated = e.copy(status = ReportStatus.EN_ROUTE, enRouteAt = e.enRouteAt ?: now, updatedAt = now)
+        dao.upsert(updated)
+        runCatching {
+            remote.updateFieldProgress(
+                id = id,
+                fields = mapOf("status" to ReportStatus.EN_ROUTE.name, "enRouteAt" to updated.enRouteAt),
+            )
+        }
+        if (remote.isDemo) notifier.status("Laporan ${updated.displayCode}", updated.status.label)
+    }
+
+    override suspend fun markOnSite(id: String) {
+        val e = dao.get(id) ?: return
+        val now = System.currentTimeMillis()
+        val updated = e.copy(
+            status = ReportStatus.ON_SITE,
+            enRouteAt = e.enRouteAt ?: now,
+            arrivedAt = e.arrivedAt ?: now,
+            updatedAt = now,
+        )
+        dao.upsert(updated)
+        runCatching {
+            remote.updateFieldProgress(
+                id = id,
+                fields = mapOf(
+                    "status" to ReportStatus.ON_SITE.name,
+                    "enRouteAt" to updated.enRouteAt,
+                    "arrivedAt" to updated.arrivedAt,
+                ),
+            )
+        }
+        if (remote.isDemo) notifier.status("Laporan ${updated.displayCode}", updated.status.label)
+    }
+
+    override suspend fun completeTask(id: String, outcome: String, note: String, photoPath: String?) {
+        val e = dao.get(id) ?: return
+        val now = System.currentTimeMillis()
+        val cleanOutcome = outcome.trim().ifBlank { "Situasi aman terkendali" }
+        val cleanNote = note.trim()
+        val updated = e.copy(
+            status = ReportStatus.CLOSED,
+            enRouteAt = e.enRouteAt ?: now,
+            arrivedAt = e.arrivedAt ?: now,
+            resolvedAt = now,
+            resolutionOutcome = cleanOutcome,
+            resolutionNote = cleanNote.ifBlank { null },
+            resolutionPhotoPath = photoPath ?: e.resolutionPhotoPath,
+            updatedAt = now,
+        )
+        dao.upsert(updated)
+        runCatching {
+            remote.updateFieldProgress(
+                id = id,
+                fields = mapOf(
+                    "status" to ReportStatus.CLOSED.name,
+                    "enRouteAt" to updated.enRouteAt,
+                    "arrivedAt" to updated.arrivedAt,
+                    "resolvedAt" to updated.resolvedAt,
+                    "resolutionOutcome" to updated.resolutionOutcome,
+                    "resolutionNote" to updated.resolutionNote,
+                ),
+                resolutionPhotoPath = photoPath,
+            )
+        }
+        if (remote.isDemo) notifier.status("Laporan ${updated.displayCode}", updated.status.label)
+    }
+
+    override suspend fun syncAssignedTeamEmail(teamId: String, accountEmail: String?) {
+        val normalized = accountEmail?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        val openReports = dao.observeInbox().first().filter { it.assignedTeam?.id == teamId && it.toModel().isOpen }
+        openReports.forEach { entity ->
+            val team = entity.assignedTeam?.copy(accountEmail = normalized) ?: return@forEach
+            val updated = entity.copy(assignedTeam = team, updatedAt = System.currentTimeMillis())
+            dao.upsert(updated)
+            runCatching { remote.updateReport(entity.id, mapOf("assignedTeamEmail" to normalized)) }
+        }
     }
 
     override suspend fun restore(previous: Report) {
@@ -234,7 +368,11 @@ class DefaultReportRepository @Inject constructor(
                 "riskReason" to previous.riskReason,
                 "speciesVerified" to previous.speciesVerified,
                 "rejectReason" to previous.rejectReason,
-                "assignedTeam" to previous.assignment?.team?.name,
+                "assignedTeam" to previous.assignment?.team?.id,
+                "assignedTeamLabel" to previous.assignment?.team?.label,
+                "assignedTeamCode" to previous.assignment?.team?.code,
+                "assignedTeamDetail" to previous.assignment?.team?.detail,
+                "assignedTeamEta" to previous.assignment?.team?.etaMinutes,
             ),
             notify = false,
         )
@@ -274,10 +412,21 @@ class DefaultReportRepository @Inject constructor(
     }
 
     override suspend fun refreshInbox() {
+        dao.deleteDemoReports()
+        sosDao.deleteDemoSos()
         runCatching { remote.fetchInbox() }.getOrNull()?.let { remoteReports ->
             // Laporan milik sendiri yang masih antre di ponsel tidak ditimpa.
             val pendingIds = dao.pendingSync().map { it.id }.toSet()
-            dao.upsertAll(remoteReports.filter { it.id !in pendingIds }.map { it.toEntity() })
+            dao.upsertAll(
+                remoteReports.filter { it.id !in pendingIds }.map { r ->
+                    val local = dao.get(r.id)
+                    val mergedMedia = local?.mediaPaths?.takeIf { it.isNotEmpty() && java.io.File(it.first()).exists() }
+                        ?: r.mediaPaths
+                    val mergedResPhoto = local?.resolutionPhotoPath?.takeIf { java.io.File(it).exists() }
+                        ?: r.resolutionPhotoPath
+                    r.copy(mediaPaths = mergedMedia, resolutionPhotoPath = mergedResPhoto).toEntity()
+                },
+            )
         }
         runCatching { remote.fetchSos() }.getOrNull()?.let { events ->
             sosDao.upsertAll(
@@ -288,7 +437,23 @@ class DefaultReportRepository @Inject constructor(
         }
     }
 
+    override suspend fun refreshTeamTasks(teamEmail: String) {
+        val tasks = runCatching { remote.fetchTeamTasks(teamEmail) }.getOrNull() ?: return
+        val pendingIds = dao.pendingSync().map { it.id }.toSet()
+        dao.upsertAll(
+            tasks.filter { it.id !in pendingIds }.map { r ->
+                val local = dao.get(r.id)
+                val mergedMedia = local?.mediaPaths?.takeIf { it.isNotEmpty() && java.io.File(it.first()).exists() }
+                    ?: r.mediaPaths
+                val mergedResPhoto = local?.resolutionPhotoPath?.takeIf { java.io.File(it).exists() }
+                    ?: r.resolutionPhotoPath
+                r.copy(mediaPaths = mergedMedia, resolutionPhotoPath = mergedResPhoto).toEntity()
+            },
+        )
+    }
+
     override suspend fun refreshMine() {
+        dao.deleteDemoReports()
         if (!remote.isDemo) scheduler.schedulePeriodicUpdates()
         val mine = runCatching { remote.fetchMine() }.getOrNull() ?: return
         saveMine(mine, notify = false)
@@ -298,7 +463,7 @@ class DefaultReportRepository @Inject constructor(
         if (remote.isDemo) return
         val user = prefs.currentUserId.first()?.let { users.get(it) } ?: return
         runCatching { remote.fetchMine() }.getOrNull()?.let { saveMine(it, notify = true) }
-        if (user.role == UserRole.PETUGAS) return
+        if (user.role == UserRole.PETUGAS || user.role == UserRole.TIM) return
         val now = System.currentTimeMillis()
         // Hanya peringatan 6 jam terakhir yang relevan; peringatan lama tidak dimunculkan lagi.
         val since = maxOf(prefs.lastAlertAt.first() ?: now, now - ALERT_WINDOW_MS)
@@ -321,24 +486,21 @@ class DefaultReportRepository @Inject constructor(
         dao.upsertAll(
             mine.filter { it.id !in pendingIds }.map { r ->
                 val local = dao.get(r.id)
-                r.copy(mediaPaths = local?.mediaPaths ?: emptyList(), isMine = true).toEntity()
+                val mergedMedia = local?.mediaPaths?.takeIf { it.isNotEmpty() && java.io.File(it.first()).exists() }
+                    ?: r.mediaPaths
+                r.copy(mediaPaths = mergedMedia, isMine = true).toEntity()
             },
         )
     }
 
     override suspend fun seedDemoIfNeeded() {
-        if (!remote.isDemo) return
-        if (prefs.markSeeded()) return
-        val now = System.currentTimeMillis()
-        dao.upsertAll(DemoSeed.othersReports(now).map { it.toEntity() })
-        runCatching { sosDao.insert(DemoSeed.sos(now)) }
+        // Tidak ada data simulasi otomatis; bersihkan sisa data demo lama bila pernah tersimpan.
+        dao.deleteDemoReports()
+        sosDao.deleteDemoSos()
     }
 
     override suspend fun seedHistoryFor(userId: String, name: String) {
-        if (!remote.isDemo) return
-        if (prefs.markSeededFor(userId)) return
-        if (dao.countMine(userId) > 0) return
-        dao.upsertAll(DemoSeed.historyFor(userId, name, System.currentTimeMillis()).map { it.toEntity() })
+        dao.deleteDemoReports()
     }
 
     companion object {

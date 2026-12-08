@@ -1,6 +1,7 @@
 package id.siagasatwa.core.ui.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
@@ -13,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import id.siagasatwa.core.ui.theme.ActionPink
@@ -28,10 +30,12 @@ fun PillButton(
     enabled: Boolean = true,
     color: androidx.compose.ui.graphics.Color = ActionPink,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(54.dp),
+        modifier = modifier.fillMaxWidth().height(54.dp).pressScale(interaction),
+        interactionSource = interaction,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = color),
         contentPadding = PaddingValues(horizontal = 24.dp),
@@ -46,9 +50,11 @@ fun OutlinePillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 50.dp),
+        modifier = modifier.defaultMinSize(minHeight = 50.dp).pressScale(interaction),
+        interactionSource = interaction,
         shape = CircleShape,
         border = BorderStroke(1.5.dp, Outline),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink),
@@ -63,9 +69,11 @@ fun DarkPillButton(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+        modifier = modifier.defaultMinSize(minHeight = 48.dp).pressScale(interaction),
+        interactionSource = interaction,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = Ink),
         content = content,

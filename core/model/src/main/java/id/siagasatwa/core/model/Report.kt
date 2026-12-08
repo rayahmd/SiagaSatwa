@@ -8,6 +8,7 @@ data class SpeciesCandidate(
     val scientificName: String,
     val confidence: Float,
     val isProtected: Boolean,
+    val isManual: Boolean = false,
 )
 
 /** Hasil Bidik Satwa (S1–S3). */
@@ -64,6 +65,13 @@ data class Report(
     val rejectReason: String? = null,
     val assignment: Assignment? = null,
     val updatedAtMillis: Long = occurredAtMillis,
+    /** Progres penanganan oleh Tim Lapangan. */
+    val enRouteAtMillis: Long? = null,
+    val arrivedAtMillis: Long? = null,
+    val resolvedAtMillis: Long? = null,
+    val resolutionOutcome: String? = null,
+    val resolutionNote: String? = null,
+    val resolutionPhotoPath: String? = null,
 ) {
     /** Kandidat pilihan pelapor disimpan di urutan pertama. */
     val topSpecies: SpeciesCandidate? get() = speciesAi.firstOrNull()
@@ -89,11 +97,13 @@ data class ReportDraft(
     val photoOrientation: Triple<Double, Double, Double>? = null,
     val aiCandidates: List<SpeciesCandidate> = emptyList(),
     val selectedCandidate: Int = 0,
+    val manualSpecies: SpeciesCandidate? = null,
     val aiRunning: Boolean = false,
     val aiIsSuggestion: Boolean = true,
     val description: String = "",
     val descriptionSource: DescriptionSource = DescriptionSource.MANUAL,
     val aim: AimResult? = null,
 ) {
-    val selectedSpecies: SpeciesCandidate? get() = aiCandidates.getOrNull(selectedCandidate)
+    /** Spesies terpilih: input manual pelapor, atau kandidat AI yang dipilih. */
+    val selectedSpecies: SpeciesCandidate? get() = manualSpecies ?: aiCandidates.getOrNull(selectedCandidate)
 }

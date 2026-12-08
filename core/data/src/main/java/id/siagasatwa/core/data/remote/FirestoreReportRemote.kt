@@ -1,6 +1,9 @@
 package id.siagasatwa.core.data.remote
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Base64
 import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -25,8 +28,11 @@ import id.siagasatwa.core.model.Assignment
 import id.siagasatwa.core.model.SosEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Date
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Backend Firebase (PRD Bagian 10). Aktif otomatis bila app/google-services.json dipasang.
@@ -36,6 +42,7 @@ class FirestoreReportRemote(
     private val firestore: FirebaseFirestore,
     private val storage: FirebaseStorage?,
     private val auth: FirebaseAuth,
+    private val cacheDir: File,
 ) : ReportRemoteDataSource {
     override val isDemo = false
 
@@ -60,13 +67,16 @@ class FirestoreReportRemote(
                 null
             }
         }
+        // Paket gratis (Spark) tanpa Cloud Storage: simpan thumbnail foto terkompresi (≤ ~180 KB)
+        // langsung di dokumen Firestore agar foto bukti tetap sinkron dari pelapor ke petugas.
+        val photoBase64 = report.mediaPaths.firstOrNull()?.let(::encodeThumbnailBase64)
         val doc = mapOf(
             "displayCode" to report.displayCode,
             "reporterUid" to uid,
             "eventType" to report.eventType.name,
             "animalGroup" to report.animalGroup?.name,
             "speciesAi" to report.speciesAi.map {
-                mapOf("species" to it.species, "scientificName" to it.scientificName, "confidence" to it.confidence, "isProtected" to it.isProtected)
+                mapOf("species" to it.species, "scientificName" to it.scientificName, "confidence" to it.confidence, "isProtected" to it.isProtected, "isManual" to it.isManual)
             },
             "count" to report.count,
             "occurredAt" to report.occurredAtMillis,
@@ -83,6 +93,7 @@ class FirestoreReportRemote(
             "animalLng" to report.animalLng,
             "uncertaintyM" to report.uncertaintyM,
             "media" to mediaUrls,
+            "photoBase64" to photoBase64,
             "description" to report.description,
             "descriptionSource" to report.descriptionSource.name,
             "userUrgency" to report.userUrgency.name,
@@ -111,6 +122,16 @@ class FirestoreReportRemote(
         firestore.collection("reports").document(id)
             .update(fields + ("statusUpdatedAt" to FieldValue.serverTimestamp()))
             .await()
+    }
+
+    override suspend fun updateFieldProgress(id: String, fields: Map<String, Any?>, resolutionPhotoPath: String?) {
+        uid()
+        val payload = fields.toMutableMap()
+        if (!resolutionPhotoPath.isNullOrBlank()) {
+            encodeThumbnailBase64(resolutionPhotoPath)?.let { payload["resolutionPhotoBase64"] = it }
+        }
+        payload["statusUpdatedAt"] = FieldValue.serverTimestamp()
+        firestore.collection("reports").document(id).update(payload).await()
     }
 
     override suspend fun sendSos(id: String, lat: Double, lng: Double, accuracyM: Float?, createdAt: Long, name: String?, phone: String?) {
@@ -189,6 +210,16 @@ class FirestoreReportRemote(
             .documents.mapNotNull { runCatching { it.toReport(myUid) }.getOrNull() }
     }
 
+    override suspend fun fetchTeamTasks(teamEmail: String): List<Report> {
+        val myUid = uid()
+        val normalized = teamEmail.trim().lowercase()
+        if (normalized.isBlank()) return emptyList()
+        return firestore.collection("reports")
+            .whereEqualTo("assignedTeamEmail", normalized)
+            .get().await()
+            .documents.mapNotNull { runCatching { it.toReport(myUid) }.getOrNull() }
+    }
+
     private inline fun <reified T : Enum<T>> DocumentSnapshot.enum(field: String): T? =
         getString(field)?.let { name -> enumValues<T>().firstOrNull { it.name == name } }
 
@@ -200,7 +231,12 @@ class FirestoreReportRemote(
                 scientificName = it["scientificName"] as? String ?: "",
                 confidence = (it["confidence"] as? Number)?.toFloat() ?: 0f,
                 isProtected = it["isProtected"] as? Boolean ?: false,
+                isManual = it["isManual"] as? Boolean ?: false,
             )
+        }
+        val cachedPhoto = decodeThumbnailToCache(id, getString("photoBase64"))
+        val mediaPaths = listOfNotNull(cachedPhoto).ifEmpty {
+            (get("media") as? List<*>).orEmpty().filterIsInstance<String>().filter { it.startsWith("http") }
         }
         return Report(
             id = id,
@@ -225,7 +261,7 @@ class FirestoreReportRemote(
             animalLat = getDouble("animalLat"),
             animalLng = getDouble("animalLng"),
             uncertaintyM = getDouble("uncertaintyM"),
-            mediaPaths = emptyList(),
+            mediaPaths = mediaPaths,
             description = getString("description") ?: "",
             descriptionSource = enum<DescriptionSource>("descriptionSource") ?: DescriptionSource.MANUAL,
             userUrgency = enum<RiskLevel>("userUrgency") ?: RiskLevel.OBSERVASI,
@@ -238,7 +274,18 @@ class FirestoreReportRemote(
             reporterName = getString("reporterName"),
             reporterPhone = getString("reporterPhone"),
             rejectReason = getString("rejectReason"),
-            assignment = enum<ResponseTeam>("assignedTeam")?.let { team ->
+            assignment = getString("assignedTeam")?.takeIf { it.isNotBlank() }?.let { teamId ->
+                val assignedEmail = getString("assignedTeamEmail")?.takeIf { it.isNotBlank() }
+                val builtIn = ResponseTeam.fromId(teamId)?.copy(accountEmail = assignedEmail)
+                val team = builtIn ?: ResponseTeam(
+                    id = teamId,
+                    label = getString("assignedTeamLabel")?.takeIf { it.isNotBlank() } ?: teamId,
+                    code = getString("assignedTeamCode")?.takeIf { it.isNotBlank() } ?: teamId.take(2).uppercase(),
+                    detail = getString("assignedTeamDetail").orEmpty().ifBlank { "Tim respons lokal" },
+                    etaMinutes = getLong("assignedTeamEta")?.toInt() ?: 15,
+                    isCustom = true,
+                    accountEmail = assignedEmail,
+                )
                 Assignment(
                     team = team,
                     instructions = (get("assignInstructions") as? List<*>).orEmpty().filterIsInstance<String>(),
@@ -249,6 +296,59 @@ class FirestoreReportRemote(
                 )
             },
             updatedAtMillis = getTimestamp("statusUpdatedAt")?.toDate()?.time ?: (getLong("occurredAt") ?: 0L),
+            enRouteAtMillis = getLong("enRouteAt"),
+            arrivedAtMillis = getLong("arrivedAt"),
+            resolvedAtMillis = getLong("resolvedAt"),
+            resolutionOutcome = getString("resolutionOutcome"),
+            resolutionNote = getString("resolutionNote"),
+            resolutionPhotoPath = decodeThumbnailToCache("${id}_resolution", getString("resolutionPhotoBase64")),
         )
+    }
+
+    /** Kompres foto bukti ke thumbnail ≤ 640 px (~50–150 KB Base64) agar muat aman di Firestore Spark. */
+    private fun encodeThumbnailBase64(path: String): String? = runCatching {
+        val file = File(path)
+        if (!file.exists()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val maxDim = 640
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
+            sample *= 2
+        }
+        val decoded = BitmapFactory.decodeFile(
+            file.absolutePath,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        ) ?: return null
+        val longest = max(decoded.width, decoded.height)
+        val scaled = if (longest > maxDim) {
+            val ratio = maxDim.toFloat() / longest
+            Bitmap.createScaledBitmap(decoded, (decoded.width * ratio).roundToInt(), (decoded.height * ratio).roundToInt(), true)
+        } else decoded
+        if (scaled !== decoded) decoded.recycle()
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 68, out)
+        if (out.size() > 180_000) {
+            out.reset()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 50, out)
+        }
+        scaled.recycle()
+        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }.onFailure {
+        Log.w("SiagaSatwa", "Gagal kompres thumbnail Firestore: ${it.message}")
+    }.getOrNull()
+
+    private fun decodeThumbnailToCache(reportId: String, base64: String?): String? {
+        if (base64.isNullOrBlank()) return null
+        return runCatching {
+            val dir = File(cacheDir, "report_photos").apply { mkdirs() }
+            val file = File(dir, "$reportId.jpg")
+            if (!file.exists() || file.length() == 0L) {
+                file.writeBytes(Base64.decode(base64, Base64.DEFAULT))
+            }
+            file.absolutePath
+        }.onFailure {
+            Log.w("SiagaSatwa", "Gagal decode thumbnail Firestore: ${it.message}")
+        }.getOrNull()
     }
 }

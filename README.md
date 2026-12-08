@@ -114,7 +114,7 @@ model dan tema bisa dipakai bersama oleh semua modul fitur.
 
 - **F1/F9 Lapor cepat + antrean offline:** `LaporScreen`, `ReportFlow`, `DefaultReportRepository.submit()` (tulis ke Room dulu), `SyncWorker`.
 - **F2 Jenis kejadian:** `EventType`. Satu-satunya isian wajib; tombol Kirim nonaktif sebelum dipilih.
-- **F3 Media:** foto lewat CameraX (`CaptureScreen`), diputar dan dikompres ≤ 500 KB, EXIF lokasi terhapus. *Video dan suara belum dibuat.*
+- **F3 Media:** foto lewat CameraX (`CaptureScreen`), diputar dan dikompres ≤ 500 KB, EXIF lokasi terhapus. Video dan rekaman suara sengaja tidak disediakan.
 - **F4 + S1/S2/S3/S10:** `BidikScreen`/`BidikViewModel`, `OrientationTracker`, `GeoMath`, `Declination`. Tersedia fallback arah manual (tanpa magnetometer) dan rentang jarak manual.
 - **F5/F7 AI + panduan:** `DefaultAiRepository` (Gemini lewat `FirebaseGemini`, prompt & validasi di `GeminiPrompt`, daftar spesies wilayah di `RegionSpecies`), `AiResultScreen`, `SafetyGuides`.
 - **F8 Status & notifikasi:** timeline di `SentScreen`, `SiagaMessagingService`, dan fungsi `notifyStatusChange`.
@@ -143,7 +143,6 @@ model dan tema bisa dipakai bersama oleh semua modul fitur.
 ## 6. Belum dikerjakan (perlu diputuskan tim)
 
 - Enkripsi Room dengan SQLCipher (PRD §10/§12).
-- Rekaman video ≤ 30 detik dan suara (F3). Tombolnya sudah ada, tapi hanya menampilkan "belum tersedia".
 - Verifikasi Firebase App Check di gateway LLM (hanya relevan bila memakai paket Blaze).
 - Mode lokal hanya berbagi data di satu HP. Agar warga dan petugas di HP berbeda saling terhubung, Firebase wajib dipasang.
 - Nomor kontak darurat sengaja kosong (`Regions.DEMO`). Isi dengan nomor resmi.

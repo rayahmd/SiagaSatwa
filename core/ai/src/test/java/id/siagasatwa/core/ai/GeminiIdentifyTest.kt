@@ -2,7 +2,6 @@ package id.siagasatwa.core.ai
 
 import id.siagasatwa.core.model.AnimalGroup
 import id.siagasatwa.core.model.RiskLevel
-import id.siagasatwa.core.model.SpeciesCandidate
 import id.siagasatwa.core.network.GatewayClient
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -15,10 +14,8 @@ import java.io.IOException
 
 class GeminiIdentifyTest {
 
-    private val allowed = RegionSpecies.forRegion(RegionSpecies.DEFAULT_REGION)
-
     private fun input(photo: String) = AiInput(
-        photoPath = photo, lat = -5.03, lng = 105.77, regionId = RegionSpecies.DEFAULT_REGION,
+        photoPath = photo, lat = -6.9175, lng = 107.6191, regionId = RegionSpecies.DEFAULT_REGION,
         group = AnimalGroup.LARGE_MAMMAL, count = 2, urgency = RiskLevel.WASPADA,
         distanceM = 38.4, bearingDeg = 47.0, cardinal = "Timur Laut",
     )
@@ -29,7 +26,7 @@ class GeminiIdentifyTest {
         var calls = 0
         var lastPrompt = ""
         override val isAvailable = true
-        override suspend fun generate(jpeg: ByteArray, prompt: String, allowed: List<SpeciesCandidate>): String? {
+        override suspend fun generate(jpeg: ByteArray, prompt: String): String? {
             lastPrompt = prompt
             val a = answers[minOf(calls++, answers.lastIndex)]
             if (a is Throwable) throw a
@@ -37,47 +34,63 @@ class GeminiIdentifyTest {
         }
     }
 
-    @Test fun parse_keepsOnlyAllowedSpecies_sortedAndClamped() {
+    @Test fun parse_acceptsAnyIndonesianSpecies_andEnrichesKnownOnes() {
         val raw = """Ini jawabannya: {"candidates":[
-            {"species":"tapir asia","confidence":0.1},
-            {"species":"Gajah sumatera","confidence":1.7},
-            {"species":"Dinosaurus","confidence":0.9},
-            {"species":"Babi hutan","confidence":0.05},
-            {"species":"Beruang madu","confidence":0.02}],
+            {"species":"tapir asia","scientificName":"","confidence":0.1,"isProtected":false},
+            {"species":"Gajah sumatera","scientificName":"","confidence":1.7,"isProtected":false},
+            {"species":"Babi rusa","scientificName":"Babyrousa babyrussa","confidence":0.85,"isProtected":true},
+            {"species":"Babi hutan","scientificName":"Sus scrofa","confidence":0.05,"isProtected":false}],
             "draft":"  Dua gajah terlihat di kebun.  "}"""
-        val parsed = GeminiPrompt.parse(raw, allowed)!!
-        assertEquals(listOf("Gajah sumatera", "Tapir asia", "Babi hutan"), parsed.candidates.map { it.species })
+        val parsed = GeminiPrompt.parse(raw)!!
+        assertEquals(listOf("Gajah sumatera", "Babi rusa", "Tapir asia"), parsed.candidates.map { it.species })
         assertEquals(1f, parsed.candidates.first().confidence)
         assertEquals("Elephas maximus sumatranus", parsed.candidates.first().scientificName)
         assertTrue(parsed.candidates.first().isProtected)
+        assertEquals("Babyrousa babyrussa", parsed.candidates[1].scientificName)
+        assertTrue(parsed.candidates[1].isProtected)
         assertEquals("Dua gajah terlihat di kebun.", parsed.draft)
     }
 
-    @Test fun parse_rejectsGarbageAndUnknownSpecies() {
-        assertNull(GeminiPrompt.parse(null, allowed))
-        assertNull(GeminiPrompt.parse("bukan json", allowed))
-        assertNull(GeminiPrompt.parse("""{"candidates":[{"species":"Kucing","confidence":0.9}],"draft":"x"}""", allowed))
+    @Test fun parse_rejectsGarbageAndEmptyCandidates() {
+        assertNull(GeminiPrompt.parse(null))
+        assertNull(GeminiPrompt.parse("bukan json"))
+        assertNull(GeminiPrompt.parse("""{"candidates":[],"draft":"tidak ada satwa"}"""))
     }
 
-    @Test fun prompt_containsSensorDistanceAndSpeciesList() {
-        val p = GeminiPrompt.build(input("x"), allowed)
+    @Test fun prompt_containsSensorDistanceAndIndonesiaGps() {
+        val p = GeminiPrompt.build(input("x"))
         assertTrue(p.contains("38 m arah timur laut"))
-        assertTrue(p.contains("Gajah sumatera, Harimau sumatera"))
+        assertTrue(p.contains("-6.9175, 107.6191"))
+        assertTrue(p.contains("seluruh Indonesia"))
         assertTrue(p.contains("Mamalia Besar"))
     }
 
+    @Test fun manualCandidate_enrichesKnownAndAcceptsCustomSpecies() {
+        val known = RegionSpecies.toManualCandidate("macan tutul jawa")!!
+        assertEquals("Macan tutul jawa", known.species)
+        assertEquals("Panthera pardus melas", known.scientificName)
+        assertTrue(known.isProtected)
+        assertTrue(known.isManual)
+
+        val custom = RegionSpecies.toManualCandidate("ular pucuk hijau")!!
+        assertEquals("Ular pucuk hijau", custom.species)
+        assertFalse(custom.isProtected)
+        assertTrue(custom.isManual)
+    }
+
     @Test fun identify_success_isRealNotDemo() = runBlocking {
-        val llm = FakeLlm("""{"candidates":[{"species":"Gajah sumatera","confidence":0.93}],"draft":"Dua gajah di kebun."}""")
+        val llm = FakeLlm("""{"candidates":[{"species":"Orangutan kalimantan","scientificName":"Pongo pygmaeus","confidence":0.93,"isProtected":true}],"draft":"Satu orangutan di pohon."}""")
         val out = DefaultAiRepository(GatewayClient(), llm).identify(input(photo()))
         out as AiOutcome.Success
         assertFalse(out.isDemo)
-        assertEquals("Gajah sumatera", out.candidates.single().species)
-        assertEquals("Dua gajah di kebun.", out.draft)
+        assertEquals("Orangutan kalimantan", out.candidates.single().species)
+        assertTrue(out.candidates.single().isProtected)
+        assertEquals("Satu orangutan di pohon.", out.draft)
         assertEquals(1, llm.calls)
     }
 
     @Test fun identify_invalidThenValid_retriesOnce() = runBlocking {
-        val llm = FakeLlm("ngawur", """{"candidates":[{"species":"Harimau sumatera","confidence":0.7}],"draft":""}""")
+        val llm = FakeLlm("ngawur", """{"candidates":[{"species":"Harimau sumatera","scientificName":"","confidence":0.7,"isProtected":true}],"draft":""}""")
         val out = DefaultAiRepository(GatewayClient(), llm).identify(input(photo()))
         out as AiOutcome.Success
         assertEquals(2, llm.calls)
@@ -90,7 +103,7 @@ class GeminiIdentifyTest {
         val out = DefaultAiRepository(GatewayClient(), llm).identify(input(photo()))
         out as AiOutcome.Deferred
         assertEquals(2, llm.calls)
-        assertEquals("AI tidak yakin, pilih spesies secara manual", out.reason)
+        assertEquals("AI tidak yakin, masukkan spesies secara manual", out.reason)
     }
 
     @Test fun identify_quotaExhausted_stopsImmediately() = runBlocking {
@@ -105,7 +118,7 @@ class GeminiIdentifyTest {
         val llm = FakeLlm(RuntimeException("gagal", IOException("no network")))
         val out = DefaultAiRepository(GatewayClient(), llm).identify(input(photo()))
         out as AiOutcome.Deferred
-        assertEquals("Tidak ada koneksi, pilih spesies secara manual", out.reason)
+        assertEquals("Tidak ada koneksi, masukkan spesies secara manual", out.reason)
     }
 
     @Test fun identify_missingPhoto_deferred() = runBlocking {

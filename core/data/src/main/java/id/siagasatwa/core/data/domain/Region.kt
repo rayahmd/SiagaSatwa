@@ -16,10 +16,10 @@ data class Region(
 
 object Regions {
     val DEMO = Region(
-        id = "lampung-braja-selebah",
-        name = "Kec. Braja Selebah",
-        settlementLat = -5.0290,
-        settlementLng = 105.7755,
+        id = "indonesia",
+        name = "Indonesia",
+        settlementLat = -2.5489,
+        settlementLng = 118.0149,
         contacts = listOf(
             // Nomor sengaja kosong: isi nomor resmi sebelum uji lapangan.
             EmergencyContact("Tim Respon Desa", null),

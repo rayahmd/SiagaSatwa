@@ -43,6 +43,7 @@ class UserPreferences @Inject constructor(@ApplicationContext private val contex
         val currentUser = stringPreferencesKey("current_user_id")
         val lastSeenStatus = longPreferencesKey("last_seen_status_at")
         val lastAlertAt = longPreferencesKey("last_alert_at")
+        val customTeams = stringPreferencesKey("custom_teams_json")
     }
 
     /** ID akun yang sedang masuk (null = belum login). */
@@ -61,6 +62,10 @@ class UserPreferences @Inject constructor(@ApplicationContext private val contex
     val lastAlertAt: Flow<Long?> = context.dataStore.data.map { it[Keys.lastAlertAt] }
 
     suspend fun setLastAlertAt(millis: Long) = context.dataStore.edit { it[Keys.lastAlertAt] = millis }
+
+    val customTeamsJson: Flow<String?> = context.dataStore.data.map { it[Keys.customTeams] }
+
+    suspend fun setCustomTeamsJson(json: String) = context.dataStore.edit { it[Keys.customTeams] = json }
 
     suspend fun setAnonymous(enabled: Boolean) = context.dataStore.edit { it[Keys.anonymous] = enabled }
 

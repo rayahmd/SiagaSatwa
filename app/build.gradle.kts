@@ -15,12 +15,6 @@ if (file("google-services.json").exists()) {
     apply(plugin = libs.plugins.google.services.get().pluginId)
 }
 
-val localProps = Properties().apply {
-    val f = rootProject.file("local.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
-}
-val mapsApiKey: String = localProps.getProperty("MAPS_API_KEY", "")
-
 android {
     namespace = "id.siagasatwa"
     compileSdk = 35
@@ -32,8 +26,8 @@ android {
         versionCode = 1
         versionName = "0.1.0-mvp"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
-        buildConfigField("boolean", "MAPS_ENABLED", mapsApiKey.isNotBlank().toString())
+        // Peta memakai OpenStreetMap (osmdroid) — gratis tanpa API key.
+        buildConfigField("boolean", "MAPS_ENABLED", "true")
     }
 
     buildTypes {
@@ -99,6 +93,7 @@ dependencies {
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.coil.compose)
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)

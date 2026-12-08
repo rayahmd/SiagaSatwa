@@ -21,6 +21,7 @@ import id.siagasatwa.core.data.local.UserDao
 import id.siagasatwa.core.data.local.UserEntity
 import id.siagasatwa.core.data.local.UserPreferences
 import id.siagasatwa.core.data.local.toModel
+import id.siagasatwa.core.data.repository.TeamRepository
 import id.siagasatwa.core.model.AuthProvider
 import id.siagasatwa.core.model.UserAccount
 import id.siagasatwa.core.model.UserRole
@@ -52,6 +53,8 @@ interface AuthRepository {
     suspend fun updateProfile(name: String, email: String, phone: String, domicile: String): AuthResult
     /** Mengaktifkan peran Petugas dengan kode akses dari BKSDA. */
     suspend fun claimOfficer(code: String): AuthResult
+    /** Sinkronkan ulang role (Petugas / Tim Lapangan / Warga) dari Firestore saat aplikasi dibuka. */
+    suspend fun refreshCurrentUserRole()
     suspend fun logout()
 }
 
@@ -60,6 +63,7 @@ class DefaultAuthRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val users: UserDao,
     private val prefs: UserPreferences,
+    private val teamRepository: TeamRepository,
 ) : AuthRepository {
 
     private val firebase: FirebaseAuth? =
@@ -89,11 +93,14 @@ class DefaultAuthRepository @Inject constructor(
             }
         }
         if (users.findByEmail(mail) != null) return AuthResult.Error("Email sudah terdaftar. Silakan login.")
+        val matchedTeam = teamRepository.findTeamByEmail(mail)
         val salt = PasswordHasher.newSalt()
         val entity = UserEntity(
             id = UUID.randomUUID().toString(), name = cleanName, email = mail, phone = "", domicile = "",
-            passwordHash = PasswordHasher.hash(password, salt), salt = salt, role = UserRole.WARGA,
+            passwordHash = PasswordHasher.hash(password, salt), salt = salt,
+            role = if (matchedTeam != null) UserRole.TIM else UserRole.WARGA,
             provider = AuthProvider.EMAIL, createdAt = System.currentTimeMillis(),
+            teamId = matchedTeam?.id,
         )
         users.insert(entity)
         prefs.setCurrentUser(entity.id)
@@ -115,8 +122,18 @@ class DefaultAuthRepository @Inject constructor(
         if (entity?.passwordHash == null || entity.salt == null || !PasswordHasher.verify(password, entity.salt, entity.passwordHash)) {
             return AuthResult.Error("Email atau kata sandi salah.")
         }
-        prefs.setCurrentUser(entity.id)
-        return AuthResult.Success(entity.toModel())
+        val finalEntity = if (entity.role != UserRole.PETUGAS) {
+            val matchedTeam = teamRepository.findTeamByEmail(mail)
+            val resolved = if (matchedTeam != null) {
+                entity.copy(role = UserRole.TIM, teamId = matchedTeam.id)
+            } else if (entity.role == UserRole.TIM) {
+                entity.copy(role = UserRole.WARGA, teamId = null)
+            } else entity
+            if (resolved != entity) users.upsert(resolved)
+            resolved
+        } else entity
+        prefs.setCurrentUser(finalEntity.id)
+        return AuthResult.Success(finalEntity.toModel())
     }
 
     override suspend fun loginWithGoogle(idToken: String): AuthResult {
@@ -207,6 +224,24 @@ class DefaultAuthRepository @Inject constructor(
         return AuthResult.Success(updated.toModel())
     }
 
+    override suspend fun refreshCurrentUserRole() {
+        val fb = firebase ?: return
+        val fbUser = fb.currentUser ?: return
+        val existing = users.get(fbUser.uid) ?: return
+        val officer = isOfficer(fbUser)
+        val email = fbUser.email ?: existing.email
+        val matchedTeam = if (!officer && email.isNotBlank()) teamRepository.findTeamByEmail(email) else null
+        val newRole = when {
+            officer -> UserRole.PETUGAS
+            matchedTeam != null -> UserRole.TIM
+            else -> UserRole.WARGA
+        }
+        val newTeamId = if (newRole == UserRole.TIM) matchedTeam?.id else null
+        if (existing.role != newRole || existing.teamId != newTeamId) {
+            users.upsert(existing.copy(role = newRole, teamId = newTeamId))
+        }
+    }
+
     override suspend fun logout() {
         firebase?.signOut()
         prefs.setCurrentUser(null)
@@ -238,18 +273,25 @@ class DefaultAuthRepository @Inject constructor(
         val db = FirebaseFirestore.getInstance()
         val doc = runCatching { db.collection("users").document(user.uid).get().await() }.getOrNull()
         val officer = isOfficer(user)
+        val email = user.email ?: users.get(user.uid)?.email ?: ""
+        val matchedTeam = if (!officer && email.isNotBlank()) teamRepository.findTeamByEmail(email) else null
         val existing = users.get(user.uid)
         val entity = UserEntity(
             id = user.uid,
             name = doc?.getString("name") ?: existing?.name ?: fallbackName,
-            email = user.email ?: existing?.email ?: "",
+            email = email,
             phone = phone ?: doc?.getString("phone") ?: existing?.phone ?: "",
             domicile = domicile ?: doc?.getString("domicile") ?: existing?.domicile ?: "",
             passwordHash = null,
             salt = null,
-            role = if (officer) UserRole.PETUGAS else UserRole.WARGA,
+            role = when {
+                officer -> UserRole.PETUGAS
+                matchedTeam != null -> UserRole.TIM
+                else -> UserRole.WARGA
+            },
             provider = provider,
             createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+            teamId = matchedTeam?.id,
         )
         users.findByEmail(entity.email)?.takeIf { it.id != entity.id }?.let { users.upsert(it.copy(email = "${it.id}@lama.local")) }
         users.upsert(entity)

@@ -38,6 +38,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(project(":core:data"))
     implementation(project(":feature:map"))

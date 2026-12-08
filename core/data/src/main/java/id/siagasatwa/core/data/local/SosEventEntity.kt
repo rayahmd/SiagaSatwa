@@ -47,4 +47,7 @@ interface SosDao {
     /** SOS 24 jam terakhir yang belum ditangani (inbox & peta petugas). */
     @Query("SELECT * FROM sos_events WHERE resolved = 0 AND createdAt >= :since ORDER BY createdAt DESC")
     fun observeActive(since: Long): Flow<List<SosEventEntity>>
+
+    @Query("DELETE FROM sos_events WHERE id = 'demo-sos'")
+    suspend fun deleteDemoSos()
 }

@@ -10,13 +10,25 @@ service cloud.firestore {
       return signedIn() && (request.auth.token.role == "petugas"
         || exists(/databases/$(database)/documents/officers/$(request.auth.uid)));
     }
+    // Tim Lapangan (1 akun = 1 tim): cocok bila email akun login sama dengan assignedTeamEmail pada laporan.
+    function isAssignedTeam() {
+      return signedIn()
+        && request.auth.token.email != null
+        && resource.data.assignedTeamEmail == request.auth.token.email;
+    }
 
     match /reports/{id} {
       allow create: if signedIn() && request.resource.data.reporterUid == request.auth.uid
                     && request.resource.data.status == "RECEIVED";
-      allow read: if isPetugas() || (signedIn() && resource.data.reporterUid == request.auth.uid);
-      // Hanya petugas yang mengubah status / menurunkan level triase.
-      allow update: if isPetugas();
+      allow read: if isPetugas()
+                  || (signedIn() && resource.data.reporterUid == request.auth.uid)
+                  || isAssignedTeam();
+      // Petugas bebas mengubah keputusan/penugasan; Tim Lapangan hanya boleh update progres penanganan.
+      allow update: if isPetugas()
+                    || (isAssignedTeam()
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                           .hasOnly(["status", "statusUpdatedAt", "enRouteAt", "arrivedAt", "resolvedAt", "resolutionOutcome", "resolutionNote", "resolutionPhotoBase64"])
+                        && request.resource.data.status in ["EN_ROUTE", "ON_SITE", "CLOSED"]);
       allow delete: if false;
     }
 
@@ -42,6 +54,19 @@ service cloud.firestore {
     match /officers/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false;
+    }
+
+    // Tim respons yang dikelola petugas di tab Akun Petugas.
+    // Tim Lapangan boleh memperbarui posisi GPS miliknya sendiri agar jarak & ETA otomatis akurat.
+    match /teams/{id} {
+      allow read: if signedIn();
+      allow create, delete: if isPetugas();
+      allow update: if isPetugas()
+                    || (signedIn()
+                        && request.auth.token.email != null
+                        && resource.data.accountEmail == request.auth.token.email
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                           .hasOnly(["lat", "lng", "locationLabel", "locationUpdatedAt"]));
     }
 
     // Profil milik sendiri. Kolom "role" hanya diubah server (claimOfficer).

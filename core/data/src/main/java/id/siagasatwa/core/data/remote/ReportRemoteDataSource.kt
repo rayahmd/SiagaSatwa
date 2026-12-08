@@ -20,6 +20,10 @@ interface ReportRemoteDataSource {
     suspend fun fetchInbox(): List<Report>?
     /** Laporan milik akun yang masuk (untuk status terbaru). Null = mode lokal. */
     suspend fun fetchMine(): List<Report>?
+    /** Tugas yang ditugaskan ke Tim Lapangan (berdasarkan email akun tim). Null = mode lokal. */
+    suspend fun fetchTeamTasks(teamEmail: String): List<Report>?
+    /** Simpan progres lapangan Tim Lapangan (termasuk kompresi foto bukti opsional). */
+    suspend fun updateFieldProgress(id: String, fields: Map<String, Any?>, resolutionPhotoPath: String? = null)
     /** SOS aktif dari server. Null = mode lokal. */
     suspend fun fetchSos(): List<SosEvent>?
     /** Peringatan petugas yang dibuat setelah [sinceMillis]. Null = mode lokal. */
@@ -43,6 +47,8 @@ class DemoReportRemote : ReportRemoteDataSource {
     override suspend fun sendAlert(reportId: String, title: String, body: String) = Unit
     override suspend fun fetchInbox(): List<Report>? = null
     override suspend fun fetchMine(): List<Report>? = null
+    override suspend fun fetchTeamTasks(teamEmail: String): List<Report>? = null
+    override suspend fun updateFieldProgress(id: String, fields: Map<String, Any?>, resolutionPhotoPath: String?) = Unit
     override suspend fun fetchSos(): List<SosEvent>? = null
     override suspend fun fetchAlerts(sinceMillis: Long): List<AlertMessage>? = null
 }

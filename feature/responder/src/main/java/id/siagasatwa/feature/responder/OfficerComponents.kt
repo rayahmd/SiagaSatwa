@@ -1,6 +1,8 @@
 package id.siagasatwa.feature.responder
 
 import androidx.compose.foundation.background
+import id.siagasatwa.core.ui.component.animatedTabColor
+import id.siagasatwa.core.ui.component.tabBounce
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,13 +86,13 @@ fun OfficerBottomBar(current: OfficerTab?, onInbox: () -> Unit, onMap: () -> Uni
 
 @Composable
 private fun NavItem(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val color = if (active) ActionPink else Color(0xFF8A8A85)
+    val color = animatedTabColor(active)
     Column(
         modifier.heightIn(min = 56.dp).clickable(role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = color)
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.tabBounce(active))
         Text(label, fontSize = 11.sp, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = color)
     }
 }
@@ -186,7 +188,10 @@ fun InboxCard(
             style = MaterialTheme.typography.bodySmall, color = InkSubtle,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            r.topSpecies?.let { TagChip("Saran AI: ${it.species} ${(it.confidence * 100).roundToInt()}%", TintLime, SiagaTheme.status.observasiText) }
+            r.topSpecies?.let {
+                val label = if (it.isManual) "Manual: ${it.species}" else "Saran AI: ${it.species} ${(it.confidence * 100).roundToInt()}%"
+                TagChip(label, TintLime, SiagaTheme.status.observasiText)
+            }
             TagChip(
                 (r.uncertaintyM ?: r.gpsAccuracyM?.toDouble())?.let { "±${it.roundToInt()} m · " }.orEmpty() + r.locationLabel.removePrefix("Kec. "),
                 SurfaceMuted,
@@ -201,6 +206,8 @@ fun InboxCard(
             }
             ReportStatus.VERIFIED -> StatusRow(r.status.label, "Tugaskan tim", onAssign)
             ReportStatus.HANDLED -> StatusRow("Ditugaskan · ${r.assignment?.team?.code ?: "tim"}", "Selesaikan", onClose)
+            ReportStatus.EN_ROUTE -> StatusRow("${r.assignment?.team?.code ?: "Tim"} menuju lokasi", "Selesaikan", onClose)
+            ReportStatus.ON_SITE -> StatusRow("${r.assignment?.team?.code ?: "Tim"} tiba di lokasi", "Selesaikan", onClose)
             ReportStatus.CLOSED, ReportStatus.REJECTED -> StatusRow(r.status.label, "Buka lagi", onReopen)
         }
     }

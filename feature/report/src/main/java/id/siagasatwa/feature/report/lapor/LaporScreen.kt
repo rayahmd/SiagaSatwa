@@ -27,11 +27,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,8 +43,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +72,7 @@ import id.siagasatwa.core.ui.component.formatCoord
 import id.siagasatwa.core.ui.component.riskColor
 import id.siagasatwa.core.ui.component.tint
 import id.siagasatwa.core.ui.theme.ActionPink
+import id.siagasatwa.core.ui.theme.Divider
 import id.siagasatwa.core.ui.theme.Ink
 import id.siagasatwa.core.ui.theme.InkMuted
 import id.siagasatwa.core.ui.theme.InkSubtle
@@ -81,7 +82,6 @@ import id.siagasatwa.core.ui.theme.SiagaTheme
 import id.siagasatwa.core.ui.theme.SurfaceMuted
 import id.siagasatwa.core.ui.theme.TintLime
 import id.siagasatwa.core.ui.theme.TintPink
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -99,16 +99,40 @@ fun LaporScreen(
     val submitting by viewModel.submitting.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(error) {
         error?.let { snackbar.showSnackbar(it); viewModel.clearError() }
     }
-    fun notYet(feature: String) = scope.launch { snackbar.showSnackbar("$feature belum tersedia di MVP ini") }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = Color.White,
+        topBar = {
+            Column(Modifier.fillMaxWidth().background(Color.White).statusBarsPadding()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BackButton(onBack)
+                    Text("Lapor Cepat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    val (label, ok) = when {
+                        location == null -> "Mencari GPS…" to false
+                        location!!.isDemo -> "Lokasi demo" to false
+                        else -> "GPS · ±${location!!.accuracyM?.roundToInt() ?: "?"} m" to true
+                    }
+                    Row(
+                        Modifier.background(TintLime, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(Modifier.size(7.dp).background(if (ok) SiagaTheme.status.observasi else SiagaTheme.status.waspada, CircleShape))
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = SiagaTheme.status.observasiText)
+                    }
+                }
+                HorizontalDivider(color = Divider)
+            }
+        },
         bottomBar = {
             Column(
                 Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -132,45 +156,23 @@ fun LaporScreen(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            Header(onBack, location)
+            Text("Hanya jenis kejadian yang wajib. Ambil foto dari jarak aman.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             EventSection(draft.eventType, viewModel::setEvent)
-            EvidenceSection(draft, aiNotice, onOpenCamera, viewModel::removePhoto, onOpenAiResult, onVideo = { notYet("Video") }, onAudio = { notYet("Rekaman suara") })
+            EvidenceSection(draft, aiNotice, onOpenCamera, viewModel::removePhoto, onOpenAiResult)
             GroupSection(draft.animalGroup, viewModel::setGroup)
+            if (draft.photoPath == null) {
+                ManualSpeciesSection(draft.manualSpecies?.species.orEmpty(), viewModel::setManualSpecies)
+            }
             UrgencySection(draft, viewModel::setUrgency)
             CountSection(draft.count, viewModel::changeCount)
             LocationSection(location, draft, onOpenBidik)
             NoteSection(draft, viewModel::setDescription)
             Spacer(Modifier.height(8.dp))
         }
-    }
-}
-
-@Composable
-private fun Header(onBack: () -> Unit, location: GeoPoint?) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            BackButton(onBack, Modifier.padding(start = 0.dp))
-            val (label, ok) = when {
-                location == null -> "Mencari GPS…" to false
-                location.isDemo -> "Lokasi demo" to false
-                else -> "GPS terkunci · ±${location.accuracyM?.roundToInt() ?: "?"} m" to true
-            }
-            Row(
-                Modifier.background(TintLime, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(Modifier.size(7.dp).background(if (ok) SiagaTheme.status.observasi else SiagaTheme.status.waspada, CircleShape))
-                Text(label, style = MaterialTheme.typography.labelMedium, color = SiagaTheme.status.observasiText)
-            }
-        }
-        Text("Lapor Cepat", style = MaterialTheme.typography.displaySmall)
-        Text("Hanya jenis kejadian yang wajib. Ambil foto dari jarak aman.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
     }
 }
 
@@ -213,17 +215,11 @@ private fun EvidenceSection(
     onCamera: () -> Unit,
     onRemove: () -> Unit,
     onOpenAi: () -> Unit,
-    onVideo: () -> Unit,
-    onAudio: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle("Bukti", "(opsional)")
         if (draft.photoPath == null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MediaTile("Foto", Icons.Rounded.PhotoCamera, highlighted = true, onClick = onCamera, modifier = Modifier.weight(1f))
-                MediaTile("Video ≤ 30 dtk", Icons.Rounded.Videocam, onClick = onVideo, modifier = Modifier.weight(1f))
-                MediaTile("Suara", Icons.Rounded.Mic, onClick = onAudio, modifier = Modifier.weight(1f))
-            }
+            MediaTile("Ambil foto", Icons.Rounded.PhotoCamera, highlighted = true, onClick = onCamera, modifier = Modifier.fillMaxWidth())
             Text("Laporan tanpa foto tetap diproses sama pentingnya.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         } else {
             Row(
@@ -245,18 +241,36 @@ private fun EvidenceSection(
                                 Text("Mengidentifikasi satwa…", style = MaterialTheme.typography.labelMedium)
                             }
                         }
-                        draft.selectedSpecies != null -> {
-                            TagChip("SARAN AI", Color.White, SiagaTheme.status.observasiText)
-                            val s = draft.selectedSpecies!!
-                            Text("${s.species} · ${(s.confidence * 100).roundToInt()}%", style = MaterialTheme.typography.titleSmall)
+                        draft.manualSpecies != null -> {
+                            TagChip("INPUT MANUAL", Color.White, PinkDeep)
+                            Text(draft.manualSpecies!!.species, style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Lihat ${draft.aiCandidates.size} kandidat",
+                                "Ubah spesies",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = PinkDeep,
                                 modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAi).padding(vertical = 4.dp),
                             )
                         }
-                        else -> Text("Foto tersimpan", style = MaterialTheme.typography.titleSmall)
+                        draft.selectedSpecies != null -> {
+                            TagChip("SARAN AI", Color.White, SiagaTheme.status.observasiText)
+                            val s = draft.selectedSpecies!!
+                            Text("${s.species} · ${(s.confidence * 100).roundToInt()}%", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Lihat ${draft.aiCandidates.size} kandidat / ganti",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PinkDeep,
+                                modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAi).padding(vertical = 4.dp),
+                            )
+                        }
+                        else -> {
+                            Text("Foto tersimpan", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Isi nama satwa manual",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PinkDeep,
+                                modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAi).padding(vertical = 4.dp),
+                            )
+                        }
                     }
                     aiNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = InkSubtle) }
                 }
@@ -310,6 +324,35 @@ private fun GroupSection(selected: AnimalGroup?, onSelect: (AnimalGroup) -> Unit
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ManualSpeciesSection(value: String, onChange: (String) -> Unit) {
+    var input by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (value.isEmpty() && input.isNotBlank()) input = ""
+        else if (value.isNotEmpty() && !input.trim().equals(value, ignoreCase = true)) input = value
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle("Nama satwa", "(opsional)")
+        OutlinedTextField(
+            value = input,
+            onValueChange = {
+                input = it
+                onChange(it)
+            },
+            placeholder = { Text("Contoh: Biawak, Ular kobra, Monyet") },
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = SurfaceMuted,
+                focusedContainerColor = SurfaceMuted,
+                unfocusedBorderColor = Color.Transparent,
+                focusedBorderColor = ActionPink,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

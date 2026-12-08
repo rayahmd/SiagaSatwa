@@ -54,75 +54,82 @@ fun TeamAccountScreen(onLoggedOut: () -> Unit, viewModel: TeamAccountViewModel =
     val updatingLocation by viewModel.updatingLocation.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(SurfaceMuted).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(SurfaceMuted)) {
         Column(
-            Modifier.fillMaxWidth().background(ForestGreen).statusBarsPadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().background(ForestGreen).statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 "SIAGASATWA · TIM LAPANGAN",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                 color = Color.White,
-                modifier = Modifier.padding(top = 6.dp).background(TeamHeaderCard, RoundedCornerShape(15.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
+                modifier = Modifier.background(TeamHeaderCard, RoundedCornerShape(15.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
             )
-            Text("Akun Tim", style = MaterialTheme.typography.displaySmall, color = Color.White)
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp).background(TeamHeaderCard, RoundedCornerShape(20.dp)).padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(Modifier.size(56.dp, 48.dp).background(TintSage, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                    Text(
-                        team?.code ?: user?.initials ?: "TM",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = ForestGreen,
-                    )
-                }
-                Column {
-                    Text(team?.label ?: user?.name ?: "Tim Lapangan", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = Color.White)
-                    Text(
-                        listOfNotNull(team?.detail, user?.email).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TintSage,
-                    )
-                }
-            }
+            Text("Akun Tim", style = MaterialTheme.typography.headlineMedium, color = Color.White)
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Identitas tim", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = Ink, modifier = Modifier.padding(top = 4.dp))
-            Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(21.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InfoRow("Nama tim", team?.label ?: "—")
-                HorizontalDivider(color = Color(0xFFE8EAE2))
-                InfoRow("Kode singkat", team?.code ?: "—")
-                HorizontalDivider(color = Color(0xFFE8EAE2))
-                InfoRow("Keterangan / personel", team?.detail ?: "Tim respons lapangan")
-                HorizontalDivider(color = Color(0xFFE8EAE2))
-                InfoRow("Email akun tim", user?.email ?: team?.accountEmail ?: "—")
-                HorizontalDivider(color = Color(0xFFE8EAE2))
-                val locText = team?.takeIf { it.hasLocation }?.let { t ->
-                    val label = t.locationLabel ?: "${formatCoord(t.lat!!)}, ${formatCoord(t.lng!!)}"
-                    val whenText = t.locationUpdatedAtMillis?.let { " · ${formatRelative(it)}" }.orEmpty()
-                    "$label$whenText"
-                } ?: "Belum tercatat (tekan tombol di bawah untuk kirim GPS)"
-                InfoRow("Posisi terakhir tim", locText)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Box(
+                Modifier.fillMaxWidth().background(ForestGreen, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 16.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().background(TeamHeaderCard, RoundedCornerShape(20.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(Modifier.size(56.dp, 48.dp).background(TintSage, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                        Text(
+                            team?.code ?: user?.initials ?: "TM",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = ForestGreen,
+                        )
+                    }
+                    Column {
+                        Text(team?.label ?: user?.name ?: "Tim Lapangan", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = Color.White)
+                        Text(
+                            listOfNotNull(team?.detail, user?.email).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TintSage,
+                        )
+                    }
+                }
             }
-            ActionButton(
-                text = if (updatingLocation) "Memperbarui posisi GPS…" else "Perbarui posisi GPS tim",
-                bg = ForestGreen,
-                fg = Color.White,
-                onClick = viewModel::updateMyLocation,
-                enabled = !updatingLocation,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Identitas tim", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = Ink, modifier = Modifier.padding(top = 4.dp))
+                Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(21.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InfoRow("Nama tim", team?.label ?: "—")
+                    HorizontalDivider(color = Color(0xFFE8EAE2))
+                    InfoRow("Kode singkat", team?.code ?: "—")
+                    HorizontalDivider(color = Color(0xFFE8EAE2))
+                    InfoRow("Keterangan / personel", team?.detail ?: "Tim respons lapangan")
+                    HorizontalDivider(color = Color(0xFFE8EAE2))
+                    InfoRow("Email akun tim", user?.email ?: team?.accountEmail ?: "—")
+                    HorizontalDivider(color = Color(0xFFE8EAE2))
+                    val locText = team?.takeIf { it.hasLocation }?.let { t ->
+                        val label = t.locationLabel ?: "${formatCoord(t.lat!!)}, ${formatCoord(t.lng!!)}"
+                        val whenText = t.locationUpdatedAtMillis?.let { " · ${formatRelative(it)}" }.orEmpty()
+                        "$label$whenText"
+                    } ?: "Belum tercatat (tekan tombol di bawah untuk kirim GPS)"
+                    InfoRow("Posisi terakhir tim", locText)
+                }
+                ActionButton(
+                    text = if (updatingLocation) "Memperbarui posisi GPS…" else "Perbarui posisi GPS tim",
+                    bg = ForestGreen,
+                    fg = Color.White,
+                    onClick = viewModel::updateMyLocation,
+                    enabled = !updatingLocation,
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
-            Text("Ringkasan tugas", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = Ink, modifier = Modifier.padding(top = 8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TeamStat(counts.waiting, "Tugas baru", TintPink, PinkDeep, PinkDeep, Modifier.weight(1f))
-                TeamStat(counts.inProgress, "Berjalan", Color.White, ForestGreen, TeamMuted, Modifier.weight(1f))
-                TeamStat(counts.completed, "Selesai", Color.White, ForestGreen, TeamMuted, Modifier.weight(1f))
+                Text("Ringkasan tugas", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = Ink, modifier = Modifier.padding(top = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TeamStat(counts.waiting, "Tugas baru", TintPink, PinkDeep, PinkDeep, Modifier.weight(1f))
+                    TeamStat(counts.inProgress, "Berjalan", Color.White, ForestGreen, TeamMuted, Modifier.weight(1f))
+                    TeamStat(counts.completed, "Selesai", Color.White, ForestGreen, TeamMuted, Modifier.weight(1f))
+                }
+
+                OutlinePillButton("Keluar dari akun", onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
-
-            OutlinePillButton("Keluar dari akun", onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }
     }
 

@@ -7,7 +7,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,11 +30,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dagger.hilt.android.lifecycle.HiltViewModel
+import id.siagasatwa.core.data.auth.AuthRepository
 import id.siagasatwa.core.data.local.UserPreferences
 import id.siagasatwa.core.model.UserAccount
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import id.siagasatwa.feature.account.AccountScreen
 import id.siagasatwa.feature.account.EditProfileScreen
@@ -69,18 +70,28 @@ import id.siagasatwa.core.ui.component.SiagaMotion
 import id.siagasatwa.ui.splash.SplashScreen
 
 @HiltViewModel
-class AppViewModel @Inject constructor(prefs: UserPreferences) : ViewModel() {
+class AppViewModel @Inject constructor(prefs: UserPreferences, auth: AuthRepository) : ViewModel() {
     val onboardingDone = prefs.settings.map { it.onboardingDone }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    init {
+        // Sinkronkan perubahan role (mis. akun baru didaftarkan ke teams) di latar tanpa menunda pembukaan app.
+        viewModelScope.launch { auth.refreshCurrentUserRole() }
+    }
 }
+
+private enum class BottomBarKind { CITIZEN, OFFICER, TEAM }
 
 @Composable
 fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavController(), app: AppViewModel = hiltViewModel()) {
     val onboardingDone by app.onboardingDone.collectAsStateWithLifecycle()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val citizenBar = route in Routes.tabRoutes
-    val officerBar = route in Routes.officerTabRoutes
-    val teamBar = route in Routes.teamTabRoutes
+    val activeBar = when {
+        route in Routes.tabRoutes -> BottomBarKind.CITIZEN
+        route in Routes.officerTabRoutes -> BottomBarKind.OFFICER
+        route in Routes.teamTabRoutes -> BottomBarKind.TEAM
+        else -> null
+    }
 
     /** Pindah ke [target] dan hapus seluruh riwayat (setelah login/keluar). */
     fun replaceAll(target: String) = nav.navigate(target) {
@@ -156,8 +167,8 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
     Scaffold(
         containerColor = Color.White,
         bottomBar = {
-            when {
-                citizenBar -> SiagaBottomBar(
+            when (activeBar) {
+                BottomBarKind.CITIZEN -> SiagaBottomBar(
                     current = route,
                     onHome = { goTab(Routes.HOME) },
                     onReports = { goTab(Routes.REPORTS) },
@@ -165,7 +176,7 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                     onGuide = { goTab(Routes.guide()) },
                     onSos = { goTab(Routes.SOS) },
                 )
-                officerBar -> OfficerBottomBar(
+                BottomBarKind.OFFICER -> OfficerBottomBar(
                     current = when (route) {
                         Routes.INBOX -> OfficerTab.INBOX
                         Routes.OFFICER_MAP -> OfficerTab.MAP
@@ -175,7 +186,7 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                     onMap = { goOfficerTab(Routes.officerMap()) },
                     onAccount = { goOfficerTab(Routes.OFFICER_ACCOUNT) },
                 )
-                teamBar -> TeamBottomBar(
+                BottomBarKind.TEAM -> TeamBottomBar(
                     current = when (route) {
                         Routes.TEAM_TASKS -> TeamTab.TASKS
                         Routes.TEAM_MAP -> TeamTab.MAP
@@ -185,10 +196,11 @@ fun SiagaNavHost(mapsEnabled: Boolean, nav: NavHostController = rememberNavContr
                     onMap = { goTeamTab(Routes.teamMap()) },
                     onAccount = { goTeamTab(Routes.TEAM_ACCOUNT) },
                 )
+                null -> Unit
             }
         },
     ) { padding ->
-        val bottom = if (citizenBar || officerBar || teamBar) padding.calculateBottomPadding() else 0.dp
+        val bottom = if (activeBar != null) padding.calculateBottomPadding() else 0.dp
         Box(Modifier.fillMaxSize().padding(bottom = bottom)) {
             NavHost(
                 navController = nav,
@@ -375,10 +387,10 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.fromSplash(): Bool
     initialState.destination.route == Routes.SPLASH
 
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenEnter(forward: Boolean): EnterTransition {
-    val fade = fadeIn(tween(SiagaMotion.MEDIUM, easing = FastOutSlowInEasing))
+    val fade = fadeIn(tween(SiagaMotion.SHORT))
     return when {
-        fromSplash() -> fade + scaleIn(tween(SiagaMotion.MEDIUM + 100, easing = FastOutSlowInEasing), initialScale = 0.96f)
-        isTabSwitch() -> fadeIn(tween(SiagaMotion.SHORT + 40))
+        fromSplash() -> EnterTransition.None
+        isTabSwitch() -> fadeIn(tween(SiagaMotion.SHORT))
         else -> fade + slideIntoContainer(
             towards = if (forward) AnimatedContentTransitionScope.SlideDirection.Start else AnimatedContentTransitionScope.SlideDirection.End,
             animationSpec = tween(SiagaMotion.MEDIUM, easing = FastOutSlowInEasing),
@@ -390,7 +402,7 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenEnter(forwar
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenExit(forward: Boolean): ExitTransition {
     val fade = fadeOut(tween(SiagaMotion.SHORT))
     return when {
-        fromSplash() -> fade
+        fromSplash() -> ExitTransition.None
         isTabSwitch() -> fadeOut(tween(SiagaMotion.SHORT - 40))
         else -> fade + slideOutOfContainer(
             towards = if (forward) AnimatedContentTransitionScope.SlideDirection.Start else AnimatedContentTransitionScope.SlideDirection.End,

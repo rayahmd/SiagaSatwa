@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +72,7 @@ import id.siagasatwa.core.ui.component.formatCoord
 import id.siagasatwa.core.ui.component.riskColor
 import id.siagasatwa.core.ui.component.tint
 import id.siagasatwa.core.ui.theme.ActionPink
+import id.siagasatwa.core.ui.theme.Divider
 import id.siagasatwa.core.ui.theme.Ink
 import id.siagasatwa.core.ui.theme.InkMuted
 import id.siagasatwa.core.ui.theme.InkSubtle
@@ -105,6 +107,32 @@ fun LaporScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = Color.White,
+        topBar = {
+            Column(Modifier.fillMaxWidth().background(Color.White).statusBarsPadding()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BackButton(onBack)
+                    Text("Lapor Cepat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    val (label, ok) = when {
+                        location == null -> "Mencari GPS…" to false
+                        location!!.isDemo -> "Lokasi demo" to false
+                        else -> "GPS · ±${location!!.accuracyM?.roundToInt() ?: "?"} m" to true
+                    }
+                    Row(
+                        Modifier.background(TintLime, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(Modifier.size(7.dp).background(if (ok) SiagaTheme.status.observasi else SiagaTheme.status.waspada, CircleShape))
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = SiagaTheme.status.observasiText)
+                    }
+                }
+                HorizontalDivider(color = Divider)
+            }
+        },
         bottomBar = {
             Column(
                 Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -128,12 +156,11 @@ fun LaporScreen(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            Header(onBack, location)
+            Text("Hanya jenis kejadian yang wajib. Ambil foto dari jarak aman.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             EventSection(draft.eventType, viewModel::setEvent)
             EvidenceSection(draft, aiNotice, onOpenCamera, viewModel::removePhoto, onOpenAiResult)
             GroupSection(draft.animalGroup, viewModel::setGroup)
@@ -146,30 +173,6 @@ fun LaporScreen(
             NoteSection(draft, viewModel::setDescription)
             Spacer(Modifier.height(8.dp))
         }
-    }
-}
-
-@Composable
-private fun Header(onBack: () -> Unit, location: GeoPoint?) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            BackButton(onBack, Modifier.padding(start = 0.dp))
-            val (label, ok) = when {
-                location == null -> "Mencari GPS…" to false
-                location.isDemo -> "Lokasi demo" to false
-                else -> "GPS terkunci · ±${location.accuracyM?.roundToInt() ?: "?"} m" to true
-            }
-            Row(
-                Modifier.background(TintLime, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(Modifier.size(7.dp).background(if (ok) SiagaTheme.status.observasi else SiagaTheme.status.waspada, CircleShape))
-                Text(label, style = MaterialTheme.typography.labelMedium, color = SiagaTheme.status.observasiText)
-            }
-        }
-        Text("Lapor Cepat", style = MaterialTheme.typography.displaySmall)
-        Text("Hanya jenis kejadian yang wajib. Ambil foto dari jarak aman.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
     }
 }
 

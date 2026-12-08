@@ -91,26 +91,26 @@ fun AssignScreen(
         return
     }
     Column(Modifier.fillMaxSize().background(SurfaceMuted).imePadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Column(
-                Modifier.fillMaxWidth().background(ForestGreen, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-                    .statusBarsPadding().padding(start = 6.dp, end = 20.dp, top = 8.dp, bottom = 18.dp),
-            ) {
+        Column(
+            Modifier.fillMaxWidth().background(ForestGreen, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                .statusBarsPadding().padding(start = 6.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali ke detail laporan", tint = Color.White) }
-                Column(Modifier.padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Tugaskan Tim", style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp), color = Color.White)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            r.riskLevel.label.uppercase(), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = Color.White, modifier = Modifier.background(riskColor(r.riskLevel), CircleShape).padding(horizontal = 9.dp, vertical = 3.dp),
-                        )
-                        Text(
-                            "${r.title} · ${r.locationLabel.removePrefix("Kec. ")} · ${r.displayCode}",
-                            style = MaterialTheme.typography.bodySmall, color = Color(0xFFD9EBD3), maxLines = 2,
-                        )
-                    }
-                }
+                Text("Tugaskan Tim", style = MaterialTheme.typography.headlineMedium, color = Color.White)
             }
+            Row(Modifier.padding(start = 14.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    r.riskLevel.label.uppercase(), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = Color.White, modifier = Modifier.background(riskColor(r.riskLevel), CircleShape).padding(horizontal = 9.dp, vertical = 3.dp),
+                )
+                Text(
+                    "${r.title} · ${r.locationLabel.removePrefix("Kec. ")} · ${r.displayCode}",
+                    style = MaterialTheme.typography.bodySmall, color = Color(0xFFD9EBD3), maxLines = 2,
+                )
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Label("Pilih tim")
                 if (teamOptions.isEmpty()) {

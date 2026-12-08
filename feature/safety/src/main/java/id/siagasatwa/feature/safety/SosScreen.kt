@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -70,6 +71,7 @@ import id.siagasatwa.core.model.GeoPoint
 import id.siagasatwa.core.ui.component.StatusArt
 import id.siagasatwa.core.ui.component.StatusIllustration
 import id.siagasatwa.core.ui.component.formatCoord
+import id.siagasatwa.core.ui.theme.Divider
 import id.siagasatwa.core.ui.theme.InkMuted
 import id.siagasatwa.core.ui.theme.SiagaTheme
 import id.siagasatwa.core.ui.theme.SurfaceMuted
@@ -123,45 +125,50 @@ fun SosScreen(viewModel: SosViewModel = hiltViewModel()) {
     val phase by viewModel.phase.collectAsStateWithLifecycle()
     val context = LocalContext.current
     Box(Modifier.fillMaxSize().background(Color.White)) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text("Kontak\nDarurat", style = MaterialTheme.typography.displaySmall)
-            Text("Terancam satwa? Tahan tombol SOS untuk mengirim lokasimu.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-            HoldToSosButton(onTriggered = viewModel::startCountdown, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(
-                "Lokasi terkirim ke petugas dan kontak daruratmu.\nAda 10 detik untuk membatalkan.",
-                style = MaterialTheme.typography.bodySmall,
-                color = InkMuted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Regions.DEMO.contacts.forEach { c ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(20.dp)).background(SurfaceMuted)
-                        .clickable(enabled = c.phone != null, role = Role.Button) {
-                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${c.phone}")))
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp)) {
+                Text("Kontak Darurat", style = MaterialTheme.typography.headlineMedium)
+                Text("Terancam satwa? Tahan tombol SOS untuk mengirim lokasimu.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            }
+            HorizontalDivider(color = Divider)
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                HoldToSosButton(onTriggered = viewModel::startCountdown, modifier = Modifier.align(Alignment.CenterHorizontally))
+                Text(
+                    "Lokasi terkirim ke petugas dan kontak daruratmu.\nAda 10 detik untuk membatalkan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Regions.DEMO.contacts.forEach { c ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(20.dp)).background(SurfaceMuted)
+                            .clickable(enabled = c.phone != null, role = Role.Button) {
+                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${c.phone}")))
+                            }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(c.name, style = MaterialTheme.typography.titleSmall)
+                            Text(c.phone ?: "Nomor belum diatur", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                         }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(c.name, style = MaterialTheme.typography.titleSmall)
-                        Text(c.phone ?: "Nomor belum diatur", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                    }
-                    Box(Modifier.size(40.dp).background(Color(0xFF1B1B1B), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Call, contentDescription = "Telepon ${c.name}", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Box(Modifier.size(40.dp).background(Color(0xFF1B1B1B), CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Call, contentDescription = "Telepon ${c.name}", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
+                OutlinedButton(
+                    onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = CircleShape,
+                    border = BorderStroke(2.dp, SiagaTheme.status.darurat),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SiagaTheme.status.daruratText),
+                ) { Text("PANGGIL DARURAT 112", style = MaterialTheme.typography.labelLarge) }
             }
-            OutlinedButton(
-                onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = CircleShape,
-                border = BorderStroke(2.dp, SiagaTheme.status.darurat),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = SiagaTheme.status.daruratText),
-            ) { Text("PANGGIL DARURAT 112", style = MaterialTheme.typography.labelLarge) }
         }
 
         when (val p = phase) {

@@ -117,86 +117,86 @@ fun TeamTasksScreen(
         TaskFilter.DONE -> tasks.filter { it.status == ReportStatus.CLOSED }
     }
 
-    LazyColumn(
-        Modifier.fillMaxSize().background(SurfaceMuted),
-        contentPadding = PaddingValues(bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            TeamHeader(
-                team = team,
-                counts = counts,
-                onRefresh = viewModel::refresh,
-                onOpenMap = { onOpenMap(null) },
-            )
-        }
-        item {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TaskFilter.entries.forEach { f ->
-                    val on = f == filter
-                    val badgeCount = if (f == TaskFilter.ACTIVE) counts.waiting + counts.inProgress else counts.completed
-                    Pill(
-                        text = "${f.label} ($badgeCount)",
-                        bg = if (on) ActionPink else Color.White,
-                        fg = if (on) Color.White else Ink,
-                        onClick = { filter = f },
-                    )
-                }
+    Column(Modifier.fillMaxSize().background(SurfaceMuted)) {
+        TeamTopBar(
+            team = team,
+            onRefresh = viewModel::refresh,
+            onOpenMap = { onOpenMap(null) },
+        )
+        Row(
+            Modifier.fillMaxWidth().background(SurfaceMuted).padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TaskFilter.entries.forEach { f ->
+                val on = f == filter
+                val badgeCount = if (f == TaskFilter.ACTIVE) counts.waiting + counts.inProgress else counts.completed
+                Pill(
+                    text = "${f.label} ($badgeCount)",
+                    bg = if (on) ActionPink else Color.White,
+                    fg = if (on) Color.White else Ink,
+                    onClick = { filter = f },
+                )
             }
         }
-        if (shown.isEmpty()) {
-            item {
-                Column(
-                    Modifier
-                        .padding(horizontal = 16.dp)
-                        .fillMaxWidth()
-                        .background(Color.White, RoundedCornerShape(24.dp))
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        if (filter == TaskFilter.ACTIVE) "Belum ada tugas aktif" else "Belum ada tugas selesai",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Ink,
-                    )
-                    Text(
-                        if (filter == TaskFilter.ACTIVE) {
-                            "Tugas yang ditugaskan Petugas Posko untuk tim ini akan muncul otomatis di sini."
-                        } else {
-                            "Riwayat tugas yang sudah diselesaikan tim akan tampil di sini."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkMuted,
-                    )
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { TeamCountersStrip(team, counts) }
+            if (shown.isEmpty()) {
+                item {
+                    Column(
+                        Modifier
+                            .padding(horizontal = 16.dp)
+                            .fillMaxWidth()
+                            .background(Color.White, RoundedCornerShape(24.dp))
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            if (filter == TaskFilter.ACTIVE) "Belum ada tugas aktif" else "Belum ada tugas selesai",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Ink,
+                        )
+                        Text(
+                            if (filter == TaskFilter.ACTIVE) {
+                                "Tugas yang ditugaskan Petugas Posko untuk tim ini akan muncul otomatis di sini."
+                            } else {
+                                "Riwayat tugas yang sudah diselesaikan tim akan tampil di sini."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkMuted,
+                        )
+                    }
                 }
             }
-        }
-        itemsIndexed(shown, key = { _, r -> r.id }) { i, report ->
-            TeamTaskCard(
-                report = report,
-                onOpen = { onOpenTask(report.id) },
-                onEnRoute = { viewModel.markEnRoute(report.id) },
-                onOnSite = { viewModel.markOnSite(report.id) },
-                modifier = Modifier.animateItem().appearIn(i).padding(horizontal = 16.dp),
-            )
+            itemsIndexed(shown, key = { _, r -> r.id }) { i, report ->
+                TeamTaskCard(
+                    report = report,
+                    onOpen = { onOpenTask(report.id) },
+                    onEnRoute = { viewModel.markEnRoute(report.id) },
+                    onOnSite = { viewModel.markOnSite(report.id) },
+                    modifier = Modifier.animateItem().appearIn(i).padding(horizontal = 16.dp),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun TeamHeader(
+private fun TeamTopBar(
     team: ResponseTeam?,
-    counts: TeamTaskCounts,
     onRefresh: () -> Unit,
     onOpenMap: () -> Unit,
 ) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(ForestGreen, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
+            .background(ForestGreen)
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Pill(
@@ -211,14 +211,28 @@ private fun TeamHeader(
                 Pill("Peta Tugas", Color(0x29FFFFFF), Color.White, onClick = onOpenMap)
             }
         }
-        Column {
-            Text(team?.label ?: "Tim Lapangan", style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp), color = Color.White)
-            Text(
-                team?.detail ?: "Ruang kerja penanganan lapangan",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                color = Color(0xFFD9EBD3),
-            )
-        }
+        Text(team?.label ?: "Tim Lapangan", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+    }
+}
+
+@Composable
+private fun TeamCountersStrip(
+    team: ResponseTeam?,
+    counts: TeamTaskCounts,
+) {
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .background(ForestGreen, RoundedCornerShape(24.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            team?.detail ?: "Ruang kerja penanganan lapangan",
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+            color = Color(0xFFD9EBD3),
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TeamCounter(counts.waiting, "Tugas baru", Modifier.weight(1f))
             TeamCounter(counts.inProgress, "Berjalan", Modifier.weight(1f))

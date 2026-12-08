@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,7 @@ import id.siagasatwa.core.ui.component.AnimalIllustration
 import id.siagasatwa.core.ui.component.formatRelative
 import id.siagasatwa.core.ui.component.toAnimal
 import id.siagasatwa.core.ui.theme.ActionPink
+import id.siagasatwa.core.ui.theme.Divider
 import id.siagasatwa.core.ui.theme.Ink
 import id.siagasatwa.core.ui.theme.InkMuted
 import id.siagasatwa.core.ui.theme.InkSubtle
@@ -108,11 +110,12 @@ fun HomeScreen(
     val latest by viewModel.latest.collectAsStateWithLifecycle()
     val user by viewModel.user.collectAsStateWithLifecycle()
     val unseen by viewModel.unseen.collectAsStateWithLifecycle()
-    Column(
-        Modifier.fillMaxSize().background(Color.White).statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 20.dp, top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(onClick = onAccount, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Menu, contentDescription = "Akun saya", tint = Ink)
             }
@@ -130,33 +133,46 @@ fun HomeScreen(
                 if (unseen > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 13.dp).size(8.dp).background(ActionPink, CircleShape))
             }
         }
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            Text(
-                "Halo, ${user?.firstName ?: "warga"}",
-                style = MaterialTheme.typography.bodySmall, color = InkMuted,
-            )
-            Text("Lihat satwa\nliar hari ini?", style = MaterialTheme.typography.displaySmall)
-        }
-        LaporCard(onLapor, Modifier.padding(horizontal = 20.dp))
-        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Laporan terakhirmu", style = MaterialTheme.typography.titleMedium)
-                Text("Semua", style = MaterialTheme.typography.labelMedium, color = PinkDeep,
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onAllReports).padding(10.dp))
+        HorizontalDivider(color = Divider.copy(alpha = 0.5f))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    "Halo, ${user?.firstName ?: "warga"}",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Ink,
+                    maxLines = 1,
+                )
+                Text(
+                    "Lihat satwa liar hari ini?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = InkMuted,
+                    maxLines = 1,
+                )
             }
-            latest?.let { LatestCard(it) { onOpenReport(it.id) } }
-                ?: Text("Belum ada laporan. Laporanmu akan muncul di sini.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-        }
-        Text("Panduan aman", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            itemsIndexed(SafetyGuides.all) { i, g ->
-                Column(
-                    Modifier.appearIn(i, offsetDp = 24).width(140.dp).height(188.dp).clip(RoundedCornerShape(24.dp)).background(g.animal.tint)
-                        .clickable(role = Role.Button) { onGuide(i) },
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(g.heading, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(14.dp))
-                    AnimalIllustration(g.animal, Modifier.fillMaxWidth().height(110.dp))
+            LaporCard(onLapor, Modifier.padding(horizontal = 20.dp))
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Laporan terakhirmu", style = MaterialTheme.typography.titleMedium)
+                    Text("Semua", style = MaterialTheme.typography.labelMedium, color = PinkDeep,
+                        modifier = Modifier.clickable(role = Role.Button, onClick = onAllReports).padding(10.dp))
+                }
+                latest?.let { LatestCard(it) { onOpenReport(it.id) } }
+                    ?: Text("Belum ada laporan. Laporanmu akan muncul di sini.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            }
+            Text("Panduan aman", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                itemsIndexed(SafetyGuides.all) { i, g ->
+                    Column(
+                        Modifier.appearIn(i, offsetDp = 10).width(140.dp).height(188.dp).clip(RoundedCornerShape(24.dp)).background(g.animal.tint)
+                            .clickable(role = Role.Button) { onGuide(i) },
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(g.heading, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(14.dp))
+                        AnimalIllustration(g.animal, Modifier.fillMaxWidth().height(110.dp))
+                    }
                 }
             }
         }

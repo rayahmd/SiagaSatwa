@@ -112,39 +112,23 @@ fun TeamTaskDetailScreen(
 
     Box(Modifier.fillMaxSize().background(Color.White)) {
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(250.dp)
-                        .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)),
-                ) {
-                    ReportCloseUpMap(
-                        reporterLat = r.reporterLat, reporterLng = r.reporterLng,
-                        animalLat = r.animalLat, animalLng = r.animalLng,
-                        uncertaintyM = r.uncertaintyM, gpsAccuracyM = r.gpsAccuracyM,
-                        bearingDeg = r.azimuthTrueDeg, level = r.riskLevel,
-                        cardinal = r.azimuthTrueDeg?.let { GeoMath.cardinalShort(it) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.statusBarsPadding().padding(12.dp).size(48.dp).shadow(4.dp, CircleShape).background(Color.White, CircleShape),
-                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali ke daftar tugas", tint = Ink) }
-                    Text(
-                        "Buka di peta",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
-                        color = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .statusBarsPadding()
-                            .padding(12.dp)
-                            .clip(CircleShape)
-                            .background(ForestGreen)
-                            .clickable(role = Role.Button) { onOpenMap(r.id) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    )
-                }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(250.dp)
+                            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)),
+                    ) {
+                        ReportCloseUpMap(
+                            reporterLat = r.reporterLat, reporterLng = r.reporterLng,
+                            animalLat = r.animalLat, animalLng = r.animalLng,
+                            uncertaintyM = r.uncertaintyM, gpsAccuracyM = r.gpsAccuracyM,
+                            bearingDeg = r.azimuthTrueDeg, level = r.riskLevel,
+                            cardinal = r.azimuthTrueDeg?.let { GeoMath.cardinalShort(it) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
 
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -281,6 +265,25 @@ fun TeamTaskDetailScreen(
                         ResolutionSummaryCard(r, onZoomPhoto = { zoomPhoto = it })
                     }
                 }
+                }
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp).size(48.dp).shadow(4.dp, CircleShape).background(Color.White, CircleShape),
+                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali ke daftar tugas", tint = Ink) }
+                Text(
+                    "Buka di peta",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(12.dp)
+                        .shadow(4.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(ForestGreen)
+                        .clickable(role = Role.Button) { onOpenMap(r.id) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
             }
 
             HorizontalDivider(color = Divider)

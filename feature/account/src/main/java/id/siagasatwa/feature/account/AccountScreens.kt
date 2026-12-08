@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +68,7 @@ import id.siagasatwa.core.ui.component.LabeledField
 import id.siagasatwa.core.ui.component.OutlinePillButton
 import id.siagasatwa.core.ui.component.SolidPillButton
 import id.siagasatwa.core.ui.theme.ActionPink
+import id.siagasatwa.core.ui.theme.Divider
 import id.siagasatwa.core.ui.theme.ForestGreen
 import id.siagasatwa.core.ui.theme.Ink
 import id.siagasatwa.core.ui.theme.InkMuted
@@ -156,70 +158,75 @@ fun AccountContent(
     onAnonymous: (Boolean) -> Unit,
     onLogout: () -> Unit,
 ) {
-    LazyColumn(
-        Modifier.fillMaxSize().background(Color.White).statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Column {
-                Text(
-                    "Beranda",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ForestGreen,
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onBack).padding(vertical = 12.dp, horizontal = 4.dp),
-                )
-                Text("Akun saya", style = MaterialTheme.typography.displaySmall, color = Ink)
-            }
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Akun saya", style = MaterialTheme.typography.headlineMedium, color = Ink)
+            Text(
+                "Beranda",
+                style = MaterialTheme.typography.labelMedium,
+                color = ForestGreen,
+                modifier = Modifier.clickable(role = Role.Button, onClick = onBack).padding(vertical = 8.dp, horizontal = 6.dp),
+            )
         }
-        item {
-            Box(Modifier.fillMaxWidth().background(HeaderTint, RoundedCornerShape(24.dp)).padding(16.dp)) {
-                Column(Modifier.fillMaxWidth().padding(end = 76.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(user?.name ?: "—", style = MaterialTheme.typography.titleLarge, color = ForestGreen)
-                    Text(user?.email.orEmpty(), style = MaterialTheme.typography.bodySmall, fontSize = 13.sp, color = InkSubtle)
-                    Text(user?.phone?.ifBlank { null } ?: "Nomor telepon belum diisi", style = MaterialTheme.typography.bodySmall, fontSize = 13.sp, color = InkSubtle)
-                    Text(user?.domicile?.ifBlank { null } ?: "Domisili belum diisi", style = MaterialTheme.typography.labelSmall, color = InkSubtle)
-                }
-                Text(
-                    "Edit",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = PinkDeep,
-                    modifier = Modifier.align(Alignment.TopEnd).background(Color.White, CircleShape)
-                        .clickable(role = Role.Button, onClick = onEdit).padding(horizontal = 22.dp, vertical = 10.dp),
-                )
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Laporan saya", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = Ink)
+        HorizontalDivider(color = Divider)
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Box(Modifier.fillMaxWidth().background(HeaderTint, RoundedCornerShape(24.dp)).padding(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(end = 76.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(user?.name ?: "—", style = MaterialTheme.typography.titleLarge, color = ForestGreen)
+                        Text(user?.email.orEmpty(), style = MaterialTheme.typography.bodySmall, fontSize = 13.sp, color = InkSubtle)
+                        Text(user?.phone?.ifBlank { null } ?: "Nomor telepon belum diisi", style = MaterialTheme.typography.bodySmall, fontSize = 13.sp, color = InkSubtle)
+                        Text(user?.domicile?.ifBlank { null } ?: "Domisili belum diisi", style = MaterialTheme.typography.labelSmall, color = InkSubtle)
+                    }
                     Text(
-                        if (reports.isEmpty()) "Belum ada laporan" else "${minOf(4, reports.size)} laporan terbaru · status penanganan",
-                        style = MaterialTheme.typography.bodySmall, color = InkMuted,
+                        "Edit",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = PinkDeep,
+                        modifier = Modifier.align(Alignment.TopEnd).background(Color.White, CircleShape)
+                            .clickable(role = Role.Button, onClick = onEdit).padding(horizontal = 22.dp, vertical = 10.dp),
                     )
                 }
-                Text(
-                    "Semua", style = MaterialTheme.typography.labelMedium, color = PinkDeep,
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onAllReports).padding(12.dp),
-                )
             }
-        }
-        items(reports.take(4), key = { it.id }) { r -> ReportRow(r) { onOpenReport(r.id) } }
-        item {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp).background(Color(0xFFF4F5F0), RoundedCornerShape(20.dp))
-                    .clickable(role = Role.Switch) { onAnonymous(!anonymous) }.padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Lapor sebagai anonim", style = MaterialTheme.typography.labelMedium, color = Ink)
-                    Text("Nama & nomormu tidak dikirim ke petugas", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+            item {
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Laporan saya", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = Ink)
+                        Text(
+                            if (reports.isEmpty()) "Belum ada laporan" else "${minOf(4, reports.size)} laporan terbaru · status penanganan",
+                            style = MaterialTheme.typography.bodySmall, color = InkMuted,
+                        )
+                    }
+                    Text(
+                        "Semua", style = MaterialTheme.typography.labelMedium, color = PinkDeep,
+                        modifier = Modifier.clickable(role = Role.Button, onClick = onAllReports).padding(12.dp),
+                    )
                 }
-                Switch(checked = anonymous, onCheckedChange = onAnonymous, colors = SwitchDefaults.colors(checkedTrackColor = ActionPink))
             }
+            items(reports.take(4), key = { it.id }) { r -> ReportRow(r) { onOpenReport(r.id) } }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).background(Color(0xFFF4F5F0), RoundedCornerShape(20.dp))
+                        .clickable(role = Role.Switch) { onAnonymous(!anonymous) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Lapor sebagai anonim", style = MaterialTheme.typography.labelMedium, color = Ink)
+                        Text("Nama & nomormu tidak dikirim ke petugas", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                    }
+                    Switch(checked = anonymous, onCheckedChange = onAnonymous, colors = SwitchDefaults.colors(checkedTrackColor = ActionPink))
+                }
+            }
+            item { OutlinePillButton("Keluar dari akun", onClick = onLogout, modifier = Modifier.fillMaxWidth()) }
+            DebugInfo.appCheckDebugToken?.let { token -> item { AppCheckTokenCard(token) } }
         }
-        item { OutlinePillButton("Keluar dari akun", onClick = onLogout, modifier = Modifier.fillMaxWidth()) }
-        DebugInfo.appCheckDebugToken?.let { token -> item { AppCheckTokenCard(token) } }
     }
 }
 
@@ -306,23 +313,27 @@ fun EditProfileScreen(onClose: () -> Unit, onSaved: () -> Unit, viewModel: EditP
     LaunchedEffect(s.saved) { if (s.saved) onSaved() }
     val focus = LocalFocusManager.current
     Column(
-        Modifier.fillMaxSize().background(Color.White).statusBarsPadding().imePadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().background(Color.White).statusBarsPadding().imePadding().navigationBarsPadding(),
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp).size(48.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Edit identitas", style = MaterialTheme.typography.headlineMedium, color = Ink)
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Close, contentDescription = "Tutup", tint = Ink)
             }
-            Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 72.dp)) {
-                Text("Edit identitas", style = MaterialTheme.typography.displaySmall, color = Ink)
-                Text(
-                    "Pastikan data kontakmu benar agar petugas\ndapat menghubungimu terkait laporan.",
-                    style = MaterialTheme.typography.bodySmall, fontSize = 13.sp, lineHeight = 20.sp, color = InkMuted,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-            }
         }
-        Column(Modifier.padding(horizontal = 22.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        HorizontalDivider(color = Divider)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Text(
+                "Pastikan data kontakmu benar agar petugas dapat menghubungimu terkait laporan.",
+                style = MaterialTheme.typography.bodySmall, fontSize = 13.sp, lineHeight = 20.sp, color = InkMuted,
+            )
             LabeledField("Nama lengkap", s.name, viewModel::onName, "Masukkan nama lengkap", error = s.nameError, testTag = "edit_name")
             LabeledField("Email", s.email, viewModel::onEmail, "nama@email.com", keyboardType = KeyboardType.Email, error = s.emailError, testTag = "edit_email")
             LabeledField("Nomor telepon", s.phone, viewModel::onPhone, "0812 3456 7890", keyboardType = KeyboardType.Phone, error = s.phoneError, testTag = "edit_phone")

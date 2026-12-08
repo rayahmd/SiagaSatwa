@@ -73,57 +73,60 @@ fun InboxScreen(
     val context = LocalContext.current
 
     Box(Modifier.fillMaxSize().background(SurfaceMuted)) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item { Header(reports, sos, onSos = { onOpenMap("SOS", sos.firstOrNull()?.id) }, onRefresh = viewModel::refresh) }
-            item {
-                Column(
-                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White)
-                        .clickable(role = Role.Button, onClickLabel = "Buka peta penuh") { onOpenMap(null, null) }.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Peta laporan sekitar", style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp))
-                        Text("Buka peta penuh ›", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = PinkDeep)
+        Column(Modifier.fillMaxSize()) {
+            InboxTopBar(sos, onSos = { onOpenMap("SOS", sos.firstOrNull()?.id) }, onRefresh = viewModel::refresh)
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item { InboxCountersHeader(reports) }
+                item {
+                    Column(
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White)
+                            .clickable(role = Role.Button, onClickLabel = "Buka peta penuh") { onOpenMap(null, null) }.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Peta laporan sekitar", style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp))
+                            Text("Buka peta penuh ›", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = PinkDeep)
+                        }
+                        OfficerMap(
+                            pins = reports.filter { it.isOpen }.map { it.toPin() } +
+                                sos.map { it.toPin() } +
+                                teams.mapNotNull { it.toPin() },
+                            me = me,
+                            fallbackCenter = GeoPoint(Regions.DEMO.settlementLat, Regions.DEMO.settlementLng),
+                            mapsEnabled = mapsEnabled,
+                            interactive = false,
+                            modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(18.dp)),
+                        )
                     }
-                    OfficerMap(
-                        pins = reports.filter { it.isOpen }.map { it.toPin() } +
-                            sos.map { it.toPin() } +
-                            teams.mapNotNull { it.toPin() },
-                        me = me,
-                        fallbackCenter = GeoPoint(Regions.DEMO.settlementLat, Regions.DEMO.settlementLng),
-                        mapsEnabled = mapsEnabled,
-                        interactive = false,
-                        modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(18.dp)),
+                }
+                itemsIndexed(sos, key = { _, e -> "sos-${e.id}" }) { i, e ->
+                    SosCard(
+                        e,
+                        onMap = { onOpenMap("SOS", e.id) },
+                        onCall = e.userPhone?.let { phone -> { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phone.filter { c -> c.isDigit() || c == '+' }}"))) } },
+                        onResolve = { viewModel.resolveSos(e) },
+                        modifier = Modifier.animateItem().appearIn(i).padding(horizontal = 16.dp),
                     )
                 }
-            }
-            itemsIndexed(sos, key = { _, e -> "sos-${e.id}" }) { i, e ->
-                SosCard(
-                    e,
-                    onMap = { onOpenMap("SOS", e.id) },
-                    onCall = e.userPhone?.let { phone -> { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phone.filter { c -> c.isDigit() || c == '+' }}"))) } },
-                    onResolve = { viewModel.resolveSos(e) },
-                    modifier = Modifier.animateItem().appearIn(i).padding(horizontal = 16.dp),
-                )
-            }
-            if (reports.isEmpty()) {
-                item { Text("Belum ada laporan masuk.", style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.padding(24.dp)) }
-            }
-            itemsIndexed(reports, key = { _, r -> r.id }) { i, r ->
-                InboxCard(
-                    r,
-                    onOpen = { onOpenReport(r.id) },
-                    onVerify = { viewModel.verify(r) },
-                    onAssign = { onAssign(r.id) },
-                    onReject = { rejecting = r },
-                    onClose = { viewModel.close(r) },
-                    onReopen = { viewModel.reopen(r) },
-                    modifier = Modifier.animateItem().appearIn(sos.size + i).padding(horizontal = 16.dp),
-                )
+                if (reports.isEmpty()) {
+                    item { Text("Belum ada laporan masuk.", style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.padding(24.dp)) }
+                }
+                itemsIndexed(reports, key = { _, r -> r.id }) { i, r ->
+                    InboxCard(
+                        r,
+                        onOpen = { onOpenReport(r.id) },
+                        onVerify = { viewModel.verify(r) },
+                        onAssign = { onAssign(r.id) },
+                        onReject = { rejecting = r },
+                        onClose = { viewModel.close(r) },
+                        onReopen = { viewModel.reopen(r) },
+                        modifier = Modifier.animateItem().appearIn(sos.size + i).padding(horizontal = 16.dp),
+                    )
+                }
             }
         }
         UndoBar(undo, viewModel::undo, viewModel::dismissUndo, Modifier.align(Alignment.BottomCenter))
@@ -134,12 +137,11 @@ fun InboxScreen(
 }
 
 @Composable
-private fun Header(reports: List<Report>, sos: List<SosEvent>, onSos: () -> Unit, onRefresh: () -> Unit) {
-    val c = reports.counts()
+private fun InboxTopBar(sos: List<SosEvent>, onSos: () -> Unit, onRefresh: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(ForestGreen, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-            .statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().background(ForestGreen).statusBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             if (sos.isNotEmpty()) {
@@ -152,10 +154,19 @@ private fun Header(reports: List<Report>, sos: List<SosEvent>, onSos: () -> Unit
                 Pill("Petugas · BKSDA", Color(0x29FFFFFF), Color.White)
             }
         }
-        Column {
-            Text("Inbox Petugas", style = MaterialTheme.typography.displaySmall, color = Color.White)
-            Text("Diurutkan menurut level triase", style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Color(0xFFD9EBD3))
-        }
+        Text("Inbox Petugas", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+    }
+}
+
+@Composable
+private fun InboxCountersHeader(reports: List<Report>) {
+    val c = reports.counts()
+    Column(
+        Modifier.fillMaxWidth().background(ForestGreen, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Diurutkan menurut level triase", style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Color(0xFFD9EBD3))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Counter(c.actionable, "Perlu tindakan", Modifier.weight(1f))
             Counter(c.verified, "Terverifikasi", Modifier.weight(1f))

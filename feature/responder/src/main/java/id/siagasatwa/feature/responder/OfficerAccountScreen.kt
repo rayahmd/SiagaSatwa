@@ -79,34 +79,41 @@ fun OfficerAccountScreen(onLoggedOut: () -> Unit, viewModel: OfficerAccountViewM
     var editingTeam by remember { mutableStateOf<ResponseTeam?>(null) }
     var deletingTeam by remember { mutableStateOf<ResponseTeam?>(null) }
 
-    Column(Modifier.fillMaxSize().background(SurfaceMuted).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(SurfaceMuted)) {
         Column(
-            Modifier.fillMaxWidth().background(ForestGreen).statusBarsPadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().background(ForestGreen).statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 "SIAGASATWA · PETUGAS", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                color = Color.White, modifier = Modifier.padding(top = 6.dp).background(HeaderCard, RoundedCornerShape(15.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
+                color = Color.White, modifier = Modifier.background(HeaderCard, RoundedCornerShape(15.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
             )
-            Text("Akun Petugas", style = MaterialTheme.typography.displaySmall, color = Color.White)
-            Text("Profil dan akses penanganan laporan warga.", style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = TintSage)
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp).background(HeaderCard, RoundedCornerShape(20.dp)).padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Text("Akun Petugas", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(
+                Modifier.fillMaxWidth().background(ForestGreen, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.size(56.dp, 48.dp).background(TintSage, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                    Text(user?.initials ?: "BK", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = ForestGreen)
-                }
-                Column {
-                    Text(user?.name ?: "Petugas BKSDA", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = Color.White)
-                    Text(
-                        listOfNotNull("Ruang kerja BKSDA", user?.email).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall, color = TintSage,
-                    )
+                Text("Profil dan akses penanganan laporan warga.", style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = TintSage)
+                Row(
+                    Modifier.fillMaxWidth().background(HeaderCard, RoundedCornerShape(20.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(Modifier.size(56.dp, 48.dp).background(TintSage, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                        Text(user?.initials ?: "BK", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = ForestGreen)
+                    }
+                    Column {
+                        Text(user?.name ?: "Petugas BKSDA", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = Color.White)
+                        Text(
+                            listOfNotNull("Ruang kerja BKSDA", user?.email).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = TintSage,
+                        )
+                    }
                 }
             }
-        }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Akses petugas", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = Ink, modifier = Modifier.padding(top = 4.dp))
             Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(21.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -166,6 +173,7 @@ fun OfficerAccountScreen(onLoggedOut: () -> Unit, viewModel: OfficerAccountViewM
             }
 
             OutlinePillButton("Keluar dari akun", onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        }
         }
     }
     if (showAddTeam) {

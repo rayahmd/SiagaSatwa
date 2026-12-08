@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ import id.siagasatwa.core.ui.component.StatusIllustration
 import id.siagasatwa.core.ui.component.formatRelative
 import id.siagasatwa.core.ui.component.toAnimal
 import id.siagasatwa.core.ui.theme.ActionPink
+import id.siagasatwa.core.ui.theme.Divider
 import id.siagasatwa.core.ui.theme.InkMuted
 import id.siagasatwa.core.ui.theme.SiagaTheme
 import id.siagasatwa.core.ui.theme.SurfaceMuted
@@ -73,37 +75,38 @@ class MyReportsViewModel @Inject constructor(repository: ReportRepository, prefs
 @Composable
 fun MyReportsScreen(onOpen: (String) -> Unit, viewModel: MyReportsViewModel = hiltViewModel()) {
     val reports by viewModel.reports.collectAsStateWithLifecycle()
-    LazyColumn(
-        Modifier.fillMaxSize().background(Color.White).statusBarsPadding(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Column(Modifier.padding(bottom = 4.dp)) {
-                Text("Laporan\nSaya", style = MaterialTheme.typography.displaySmall)
-                Text("Hanya kamu dan petugas yang bisa melihat laporan ini", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-            }
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+            Text("Laporan Saya", style = MaterialTheme.typography.headlineMedium)
+            Text("Hanya kamu dan petugas yang bisa melihat laporan ini", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
-        item {
-            Row(
-                Modifier.fillMaxWidth().background(ActionPink, RoundedCornerShape(24.dp)).padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text(reports.size.toString(), style = MaterialTheme.typography.displaySmall, color = Color.White)
-                Text("laporanmu sudah jadi data riset konservasi. Terima kasih!", style = MaterialTheme.typography.bodySmall, color = Color.White)
-            }
-        }
-        if (reports.isEmpty()) {
+        HorizontalDivider(color = Divider)
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             item {
-                Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    StatusIllustration(StatusArt.EMPTY, Modifier.size(220.dp, 183.dp))
-                    Text("Belum ada laporan. Tekan tombol + untuk melapor.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
+                Row(
+                    Modifier.fillMaxWidth().background(ActionPink, RoundedCornerShape(24.dp)).padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(reports.size.toString(), style = MaterialTheme.typography.displaySmall, color = Color.White)
+                    Text("laporanmu sudah jadi data riset konservasi. Terima kasih!", style = MaterialTheme.typography.bodySmall, color = Color.White)
                 }
             }
-        }
-        itemsIndexed(reports, key = { _, r -> r.id }) { i, r ->
-            Box(Modifier.animateItem().appearIn(i)) { ReportRow(r) { onOpen(r.id) } }
+            if (reports.isEmpty()) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        StatusIllustration(StatusArt.EMPTY, Modifier.size(220.dp, 183.dp))
+                        Text("Belum ada laporan. Tekan tombol + untuk melapor.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
+                    }
+                }
+            }
+            itemsIndexed(reports, key = { _, r -> r.id }) { i, r ->
+                Box(Modifier.animateItem().appearIn(i)) { ReportRow(r) { onOpen(r.id) } }
+            }
         }
     }
 }

@@ -132,8 +132,10 @@ export const notifyStatusChange = onDocumentUpdated({ document: "reports/{id}", 
   const token = user.get("fcmToken");
   if (!token) return;
   const labels: Record<string, string> = {
-    VERIFIED: "Diverifikasi relawan desa",
-    HANDLED: "Ditindaklanjuti petugas BKSDA",
+    VERIFIED: "Diverifikasi petugas",
+    HANDLED: "Tim ditugaskan",
+    EN_ROUTE: "Tim menuju lokasi",
+    ON_SITE: "Tim tiba di lokasi",
     CLOSED: "Selesai",
     REJECTED: "Tidak valid",
   };

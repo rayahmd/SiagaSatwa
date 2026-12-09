@@ -48,6 +48,12 @@ interface SosDao {
     @Query("SELECT * FROM sos_events WHERE resolved = 0 AND createdAt >= :since ORDER BY createdAt DESC")
     fun observeActive(since: Long): Flow<List<SosEventEntity>>
 
-    @Query("DELETE FROM sos_events WHERE id = 'demo-sos'")
+    @Query("SELECT id FROM sos_events WHERE delivered = 1")
+    suspend fun deliveredIds(): List<String>
+
+    @Query("DELETE FROM sos_events WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
+
+    @Query("DELETE FROM sos_events WHERE id LIKE 'demo-%' OR userId LIKE 'demo-%'")
     suspend fun deleteDemoSos()
 }

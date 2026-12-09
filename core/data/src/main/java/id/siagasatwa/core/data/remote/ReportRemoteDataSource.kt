@@ -28,6 +28,10 @@ interface ReportRemoteDataSource {
     suspend fun fetchSos(): List<SosEvent>?
     /** Peringatan petugas yang dibuat setelah [sinceMillis]. Null = mode lokal. */
     suspend fun fetchAlerts(sinceMillis: Long): List<AlertMessage>?
+    /** Hapus dokumen laporan (dipakai untuk membersihkan sisa data dummy). */
+    suspend fun deleteReport(id: String) = Unit
+    /** Hapus dokumen SOS (dipakai untuk membersihkan sisa data dummy). */
+    suspend fun deleteSos(id: String) = Unit
 }
 
 /** Peringatan "satwa di sekitar" yang dibuat petugas saat menugaskan tim. */

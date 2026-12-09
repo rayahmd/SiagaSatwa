@@ -5,6 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import id.siagasatwa.core.data.auth.AuthRepository
+import id.siagasatwa.core.data.auth.AuthResult
+import id.siagasatwa.core.data.auth.AuthValidation
+import id.siagasatwa.core.data.local.UserPreferences
+import id.siagasatwa.core.data.repository.OfficerRepository
 import id.siagasatwa.core.data.repository.ReportRepository
 import id.siagasatwa.core.data.repository.TeamRepository
 import id.siagasatwa.core.location.AddressResolver
@@ -85,11 +89,17 @@ class InboxViewModel @Inject constructor(
     repository: ReportRepository,
     auth: AuthRepository,
     private val teamRepository: TeamRepository,
-    location: LocationProvider,
+    private val officerRepository: OfficerRepository,
+    private val location: LocationProvider,
+    private val addressResolver: AddressResolver,
+    private val prefs: UserPreferences,
 ) : DecisionViewModel(repository, auth) {
     val reports = repository.observeInbox().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val sos = repository.observeActiveSos().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val teams = teamRepository.teams.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val unseenCount: StateFlow<Int> = combine(reports, sos, prefs.lastSeenStatusAt) { list, activeSos, seen ->
+        activeSos.size + list.count { it.status in actionableStatuses && it.updatedAtMillis > seen }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     private val _me = MutableStateFlow<GeoPoint?>(null)
     val me: StateFlow<GeoPoint?> = _me.asStateFlow()
     private val _refreshing = MutableStateFlow(false)
@@ -100,13 +110,25 @@ class InboxViewModel @Inject constructor(
             repository.seedDemoIfNeeded()
             refresh()
         }
-        viewModelScope.launch { _me.value = location.current() }
+        syncOfficerLocation()
     }
+
+    private fun syncOfficerLocation() = viewModelScope.launch {
+        val pt = runCatching { location.current() }.getOrNull() ?: return@launch
+        _me.value = pt
+        if (!pt.isDemo) {
+            val addr = runCatching { addressResolver.resolve(pt.lat, pt.lng) }.getOrNull()
+            officerRepository.updateMyLocation(pt.lat, pt.lng, addr)
+        }
+    }
+
+    fun markNotificationsSeen() = viewModelScope.launch { prefs.markStatusSeen() }
 
     fun refresh() = viewModelScope.launch {
         _refreshing.value = true
         repository.refreshInbox()
         runCatching { teamRepository.refresh() }
+        syncOfficerLocation()
         _refreshing.value = false
     }
 
@@ -317,6 +339,7 @@ class OfficerAccountViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val repository: ReportRepository,
     private val teamRepository: TeamRepository,
+    private val officerRepository: OfficerRepository,
     private val location: LocationProvider,
     private val addressResolver: AddressResolver,
 ) : ViewModel() {
@@ -325,24 +348,125 @@ class OfficerAccountViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InboxCounts(0, 0, 0))
     val teams: StateFlow<List<ResponseTeam>> = teamRepository.teams
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val myLocationLabel: StateFlow<String?> = officerRepository.myLocationLabel
+    val myLocationUpdatedAt: StateFlow<Long?> = officerRepository.myLocationUpdatedAt
+
+    private val _updatingLocation = MutableStateFlow(false)
+    val updatingLocation: StateFlow<Boolean> = _updatingLocation.asStateFlow()
+
+    private val _savingProfile = MutableStateFlow(false)
+    val savingProfile: StateFlow<Boolean> = _savingProfile.asStateFlow()
+
+    private val _saveError = MutableStateFlow<String?>(null)
+    val saveError: StateFlow<String?> = _saveError.asStateFlow()
+
+    private val _teamFormBusy = MutableStateFlow(false)
+    val teamFormBusy: StateFlow<Boolean> = _teamFormBusy.asStateFlow()
+
+    private val _teamFormError = MutableStateFlow<String?>(null)
+    val teamFormError: StateFlow<String?> = _teamFormError.asStateFlow()
 
     init {
-        viewModelScope.launch { teamRepository.refresh() }
+        viewModelScope.launch {
+            teamRepository.refresh()
+            officerRepository.loadMyLocation()
+            val pt = runCatching { location.current() }.getOrNull()
+            if (pt != null && !pt.isDemo) {
+                val addr = runCatching { addressResolver.resolve(pt.lat, pt.lng) }.getOrNull()
+                officerRepository.updateMyLocation(pt.lat, pt.lng, addr)
+            }
+        }
     }
 
-    fun addTeam(label: String, detail: String, accountEmail: String?, useCurrentGps: Boolean) = viewModelScope.launch {
+    fun updateMyLocation() = viewModelScope.launch {
+        _updatingLocation.value = true
         runCatching {
+            val pt = location.current()
+            if (!pt.isDemo) {
+                val addr = runCatching { addressResolver.resolve(pt.lat, pt.lng) }.getOrNull()
+                officerRepository.updateMyLocation(pt.lat, pt.lng, addr)
+            }
+        }
+        _updatingLocation.value = false
+    }
+
+    fun clearProfileError() { _saveError.value = null }
+    fun clearTeamError() { _teamFormError.value = null }
+
+    fun saveAccount(
+        name: String,
+        phone: String,
+        domicile: String,
+        onSaved: () -> Unit,
+    ) = viewModelScope.launch {
+        val currentUser = user.value ?: return@launch
+        _savingProfile.value = true
+        _saveError.value = null
+        val result = auth.updateProfile(
+            name = name.trim(),
+            email = currentUser.email,
+            phone = phone.trim(),
+            domicile = domicile.trim(),
+        )
+        _savingProfile.value = false
+        when (result) {
+            is AuthResult.Error -> _saveError.value = result.message
+            is AuthResult.Success -> onSaved()
+        }
+    }
+
+    fun addTeam(
+        label: String,
+        detail: String,
+        accountEmail: String?,
+        initialPassword: String?,
+        useCurrentGps: Boolean,
+        onDone: () -> Unit = {},
+    ) = viewModelScope.launch {
+        val cleanEmail = accountEmail?.trim()?.takeIf { it.isNotBlank() }
+        val cleanPass = initialPassword?.takeIf { it.isNotBlank() }
+        if (cleanPass != null && cleanEmail == null) {
+            _teamFormError.value = "Isi email akun tim jika ingin membuat kata sandi login."
+            return@launch
+        }
+        if (cleanEmail != null) {
+            AuthValidation.email(cleanEmail)?.let {
+                _teamFormError.value = it
+                return@launch
+            }
+        }
+        if (cleanPass != null) {
+            AuthValidation.password(cleanPass)?.let {
+                _teamFormError.value = it
+                return@launch
+            }
+        }
+        _teamFormBusy.value = true
+        _teamFormError.value = null
+        val created = runCatching {
             val pt = if (useCurrentGps) runCatching { location.current() }.getOrNull() else null
             val addr = if (pt != null && !pt.isDemo) addressResolver.resolve(pt.lat, pt.lng) else null
             teamRepository.addTeam(
                 label = label,
                 detail = detail,
-                accountEmail = accountEmail,
+                accountEmail = cleanEmail,
                 lat = pt?.lat,
                 lng = pt?.lng,
                 locationLabel = addr ?: if (pt != null) "Posko tim" else null,
             )
+        }.onFailure {
+            _teamFormError.value = it.localizedMessage ?: "Gagal menambah tim."
+        }.getOrNull()
+        if (created != null && cleanEmail != null && cleanPass != null) {
+            val err = auth.provisionTeamAccount(created.label, cleanEmail, cleanPass, created.id)
+            if (err != null) {
+                _teamFormBusy.value = false
+                _teamFormError.value = "Tim tersimpan, tetapi akun login gagal dibuat: $err"
+                return@launch
+            }
         }
+        _teamFormBusy.value = false
+        if (created != null) onDone()
     }
 
     fun updateTeam(

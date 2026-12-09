@@ -49,6 +49,15 @@ interface ReportDao {
     @Query("SELECT COUNT(*) FROM reports")
     suspend fun count(): Int
 
-    @Query("DELETE FROM reports WHERE id LIKE 'demo-%' OR id LIKE 'hist-%'")
+    @Query("SELECT id FROM reports WHERE syncState = 'SYNCED'")
+    suspend fun syncedIds(): List<String>
+
+    @Query("SELECT id FROM reports WHERE syncState = 'SYNCED' AND reporterId = :userId")
+    suspend fun syncedIdsForUser(userId: String): List<String>
+
+    @Query("DELETE FROM reports WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
+
+    @Query("DELETE FROM reports WHERE id LIKE 'demo-%' OR id LIKE 'hist-%' OR displayCode LIKE 'SS-DEMO-%' OR reporterId LIKE 'demo-%'")
     suspend fun deleteDemoReports()
 }

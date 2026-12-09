@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -153,6 +154,39 @@ class TeamRepository @Inject constructor(
         return updated
     }
 
+    /** Tim Lapangan mengubah identitas miliknya sendiri (nama, kode, telepon, wilayah). */
+    suspend fun updateTeamIdentity(
+        teamId: String,
+        label: String,
+        code: String,
+        phone: String? = null,
+        domicile: String? = null,
+    ): ResponseTeam? {
+        val current = getTeam(teamId) ?: return null
+        val cleanLabel = label.trim().ifBlank { current.label }
+        val cleanCode = code.trim().uppercase().take(4).ifBlank { ResponseTeam.generateCode(cleanLabel) }
+        val cleanPhone = phone?.trim()?.takeIf { it.isNotBlank() }
+        val cleanDomicile = domicile?.trim()?.takeIf { it.isNotBlank() }
+        val updated = current.copy(
+            label = cleanLabel,
+            code = cleanCode,
+            phone = cleanPhone,
+            domicile = cleanDomicile,
+        )
+        upsertLocal(updated)
+        runCatching {
+            firestoreOrNull()?.collection("teams")?.document(updated.id)?.update(
+                mapOf(
+                    "label" to cleanLabel,
+                    "code" to cleanCode,
+                    "phone" to cleanPhone,
+                    "domicile" to cleanDomicile,
+                ),
+            )?.await()
+        }
+        return updated
+    }
+
     /** Perbarui posisi GPS tim (dipanggil otomatis oleh HP Tim Lapangan atau saat Petugas set lokasi posko). */
     suspend fun updateTeamLocation(
         teamId: String,
@@ -195,32 +229,36 @@ class TeamRepository @Inject constructor(
     /** Tarik daftar tim terbaru dari Firestore. */
     suspend fun refresh() {
         val db = firestoreOrNull() ?: return
-        val remote = runCatching {
-            db.collection("teams").get().await().documents
-                .mapNotNull { it.toTeam() }
-                .filter { !it.deleted && it.id !in legacySimulatedIds }
-        }.getOrNull() ?: return
+        val docs = runCatching { db.collection("teams").get().await().documents }.getOrNull() ?: return
+        docs.filter { it.id in legacySimulatedIds }.forEach { doc ->
+            runCatching { db.collection("teams").document(doc.id).delete().await() }
+        }
+        val remote = docs
+            .mapNotNull { it.toTeam() }
+            .filter { !it.deleted && it.id !in legacySimulatedIds }
         prefs.setCustomTeamsJson(json.encodeToString(remote))
     }
 
     private suspend fun pushToFirestore(team: ResponseTeam) {
         runCatching {
-            firestoreOrNull()?.collection("teams")?.document(team.id)?.set(
-                mapOf(
-                    "label" to team.label,
-                    "code" to team.code,
-                    "detail" to team.detail,
-                    "etaMinutes" to team.etaMinutes,
-                    "isCustom" to true,
-                    "accountEmail" to team.accountEmail,
-                    "lat" to team.lat,
-                    "lng" to team.lng,
-                    "locationLabel" to team.locationLabel,
-                    "locationUpdatedAt" to team.locationUpdatedAtMillis,
-                    "deleted" to false,
-                ),
-                SetOptions.merge(),
-            )?.await()
+            val payload = mutableMapOf<String, Any?>(
+                "label" to team.label,
+                "code" to team.code,
+                "detail" to team.detail.takeIf { it.isNotBlank() && it != "Tim respons lokal" },
+                "accountEmail" to team.accountEmail,
+                "phone" to team.phone,
+                "domicile" to team.domicile,
+                "lat" to team.lat,
+                "lng" to team.lng,
+                "locationLabel" to team.locationLabel,
+                "locationUpdatedAt" to team.locationUpdatedAtMillis,
+                // Hapus field warisan lama bila masih tersisa di dokumen Firestore.
+                "isCustom" to FieldValue.delete(),
+                "deleted" to FieldValue.delete(),
+                "etaMinutes" to FieldValue.delete(),
+            )
+            firestoreOrNull()?.collection("teams")?.document(team.id)
+                ?.set(payload, SetOptions.merge())?.await()
         }
     }
 
@@ -239,6 +277,8 @@ class TeamRepository @Inject constructor(
             etaMinutes = eta,
             isCustom = true,
             accountEmail = normalizeEmail(getString("accountEmail")),
+            phone = getString("phone")?.takeIf { it.isNotBlank() },
+            domicile = getString("domicile")?.takeIf { it.isNotBlank() },
             lat = getDouble("lat"),
             lng = getDouble("lng"),
             locationLabel = getString("locationLabel")?.takeIf { it.isNotBlank() },

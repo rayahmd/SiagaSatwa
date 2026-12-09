@@ -127,6 +127,9 @@ private fun SummaryCard(r: Report) {
             Cell("Satwa", r.title, Ink, Modifier.weight(1f))
             Cell("Waktu", formatClock(r.occurredAtMillis), Ink, Modifier.weight(1f))
         }
+        if (r.locationLabel.isNotBlank()) {
+            Cell("Lokasi", r.locationLabel, Ink, Modifier.fillMaxWidth())
+        }
     }
 }
 

@@ -36,6 +36,10 @@ data class ResponseTeam(
     val isCustom: Boolean = false,
     /** Email akun login untuk role Tim Lapangan (1 akun = 1 tim). */
     val accountEmail: String? = null,
+    /** No. telepon kontak tim lapangan. */
+    val phone: String? = null,
+    /** Wilayah / domisili operasional tim lapangan. */
+    val domicile: String? = null,
     /** Posisi terakhir tim (dari GPS HP Tim Lapangan atau titik posko saat dibuat). */
     val lat: Double? = null,
     val lng: Double? = null,
@@ -109,3 +113,18 @@ data class SosEvent(
     val userPhone: String?,
     val resolved: Boolean,
 )
+
+/** Profil & posisi GPS petugas di koleksi Firestore `officers` untuk panggilan darurat SOS terdekat. */
+data class OfficerContact(
+    val id: String,
+    val name: String,
+    val phone: String?,
+    val lat: Double?,
+    val lng: Double?,
+    val locationLabel: String?,
+    val locationUpdatedAtMillis: Long?,
+) {
+    val hasLocation: Boolean get() = lat != null && lng != null
+    val callablePhone: String?
+        get() = phone?.filter { it.isDigit() || it == '+' }?.takeIf { it.length >= 6 }
+}

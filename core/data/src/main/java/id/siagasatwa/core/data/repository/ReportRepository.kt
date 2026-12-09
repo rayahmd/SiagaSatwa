@@ -12,6 +12,7 @@ import id.siagasatwa.core.data.local.UserPreferences
 import id.siagasatwa.core.data.local.toEntity
 import id.siagasatwa.core.data.local.toModel
 import id.siagasatwa.core.data.notify.LocalNotifier
+import id.siagasatwa.core.data.remote.AlertMessage
 import id.siagasatwa.core.data.remote.ReportRemoteDataSource
 import id.siagasatwa.core.data.sync.SyncScheduler
 import id.siagasatwa.core.location.AddressResolver
@@ -59,6 +60,8 @@ interface ReportRepository {
     suspend fun refreshTeamTasks(teamEmail: String)
     /** Warga: tarik status terbaru laporannya sendiri dari server (mode Firebase). */
     suspend fun refreshMine()
+    /** Ambil peringatan satwa di sekitar dalam rentang waktu tertentu (untuk daftar notifikasi warga). */
+    suspend fun recentAlerts(windowMs: Long = 24 * 60 * 60 * 1000L): List<AlertMessage>
 
     /**
      * Pengganti push server di paket gratis: ambil status laporan sendiri dan peringatan sekitar,
@@ -411,14 +414,22 @@ class DefaultReportRepository @Inject constructor(
         return allOk
     }
 
+    private fun Report.isDummy(): Boolean =
+        id.startsWith("demo-") ||
+            id.startsWith("hist-") ||
+            displayCode.startsWith("SS-DEMO-") ||
+            reporterId?.startsWith("demo-") == true
+
     override suspend fun refreshInbox() {
         dao.deleteDemoReports()
         sosDao.deleteDemoSos()
         runCatching { remote.fetchInbox() }.getOrNull()?.let { remoteReports ->
+            val (dummy, real) = remoteReports.partition { it.isDummy() }
+            dummy.forEach { runCatching { remote.deleteReport(it.id) } }
             // Laporan milik sendiri yang masih antre di ponsel tidak ditimpa.
             val pendingIds = dao.pendingSync().map { it.id }.toSet()
             dao.upsertAll(
-                remoteReports.filter { it.id !in pendingIds }.map { r ->
+                real.filter { it.id !in pendingIds }.map { r ->
                     val local = dao.get(r.id)
                     val mergedMedia = local?.mediaPaths?.takeIf { it.isNotEmpty() && java.io.File(it.first()).exists() }
                         ?: r.mediaPaths
@@ -427,18 +438,33 @@ class DefaultReportRepository @Inject constructor(
                     r.copy(mediaPaths = mergedMedia, resolutionPhotoPath = mergedResPhoto).toEntity()
                 },
             )
+            if (!remote.isDemo) {
+                val remoteIds = real.map { it.id }.toSet()
+                val stale = dao.syncedIds().filter { it !in remoteIds }
+                if (stale.isNotEmpty()) dao.deleteByIds(stale)
+            }
         }
         runCatching { remote.fetchSos() }.getOrNull()?.let { events ->
+            val (dummySos, realSos) = events.partition { it.id.startsWith("demo-") }
+            dummySos.forEach { runCatching { remote.deleteSos(it.id) } }
             sosDao.upsertAll(
-                events.map {
+                realSos.map {
                     SosEventEntity(it.id, it.createdAtMillis, it.lat, it.lng, it.accuracyM, true, null, it.userName, it.userPhone, it.resolved)
                 },
             )
+            if (!remote.isDemo) {
+                val remoteSosIds = realSos.map { it.id }.toSet()
+                val staleSos = sosDao.deliveredIds().filter { it !in remoteSosIds }
+                if (staleSos.isNotEmpty()) sosDao.deleteByIds(staleSos)
+            }
         }
     }
 
     override suspend fun refreshTeamTasks(teamEmail: String) {
-        val tasks = runCatching { remote.fetchTeamTasks(teamEmail) }.getOrNull() ?: return
+        dao.deleteDemoReports()
+        val fetched = runCatching { remote.fetchTeamTasks(teamEmail) }.getOrNull() ?: return
+        val (dummy, tasks) = fetched.partition { it.isDummy() }
+        dummy.forEach { runCatching { remote.deleteReport(it.id) } }
         val pendingIds = dao.pendingSync().map { it.id }.toSet()
         dao.upsertAll(
             tasks.filter { it.id !in pendingIds }.map { r ->
@@ -450,13 +476,41 @@ class DefaultReportRepository @Inject constructor(
                 r.copy(mediaPaths = mergedMedia, resolutionPhotoPath = mergedResPhoto).toEntity()
             },
         )
+        if (!remote.isDemo) {
+            val remoteIds = tasks.map { it.id }.toSet()
+            val normalized = teamEmail.trim().lowercase()
+            val stale = dao.observeInbox().first()
+                .filter {
+                    it.syncState == SyncState.SYNCED &&
+                        it.assignedTeam?.accountEmail?.trim()?.lowercase() == normalized &&
+                        it.id !in remoteIds
+                }
+                .map { it.id }
+            if (stale.isNotEmpty()) dao.deleteByIds(stale)
+        }
     }
 
     override suspend fun refreshMine() {
         dao.deleteDemoReports()
         if (!remote.isDemo) scheduler.schedulePeriodicUpdates()
-        val mine = runCatching { remote.fetchMine() }.getOrNull() ?: return
+        val fetched = runCatching { remote.fetchMine() }.getOrNull() ?: return
+        val (dummy, mine) = fetched.partition { it.isDummy() }
+        dummy.forEach { runCatching { remote.deleteReport(it.id) } }
         saveMine(mine, notify = false)
+        if (!remote.isDemo) {
+            val uid = prefs.currentUserId.first()
+            if (!uid.isNullOrBlank()) {
+                val remoteIds = mine.map { it.id }.toSet()
+                val stale = dao.syncedIdsForUser(uid).filter { it !in remoteIds }
+                if (stale.isNotEmpty()) dao.deleteByIds(stale)
+            }
+        }
+    }
+
+    override suspend fun recentAlerts(windowMs: Long): List<AlertMessage> {
+        if (remote.isDemo) return emptyList()
+        val since = System.currentTimeMillis() - windowMs
+        return runCatching { remote.fetchAlerts(since) }.getOrNull().orEmpty().sortedByDescending { it.createdAtMillis }
     }
 
     override suspend fun checkUpdates() {

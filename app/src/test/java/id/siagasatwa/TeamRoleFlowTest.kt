@@ -4,7 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.util.Log
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -113,9 +113,9 @@ class TeamRoleFlowTest {
 
     private fun lazyScrollClick(text: String, substring: Boolean = false) {
         compose.waitUntil(15_000) {
-            compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text, substring = substring))
+        compose.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText(text, substring = substring))
         compose.onAllNodesWithText(text, substring = substring).onFirst().performClick()
     }
 
@@ -222,8 +222,8 @@ class TeamRoleFlowTest {
         type("register_password", "damkar2026")
         scrollClick("Register")
 
-        waitText("Tim Lapangan · DS")
         waitText("Damkar Surabaya")
+        waitText("Tugas baru")
         waitText("Reptil & Lain", substring = true)
 
         // 5. Progres bertahap: Berangkat → Tiba → Selesai + hasil penanganan
@@ -250,6 +250,13 @@ class TeamRoleFlowTest {
         waitText("Peta Tugas · DS")
         click("Akun")
         waitText("SIAGASATWA · TIM LAPANGAN")
+        click("Edit")
+        waitText("Edit akun tim")
+        type("team_account_phone", "0812 9988 7766")
+        type("team_account_domicile", "Surabaya Timur")
+        click("Simpan")
+        waitText("0812 9988 7766")
+        waitText("Surabaya Timur")
         scrollClick("Keluar dari akun")
         click("Keluar")
         waitText("Login ke akunmu")

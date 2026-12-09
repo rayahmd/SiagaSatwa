@@ -56,7 +56,9 @@ class UserPreferences @Inject constructor(@ApplicationContext private val contex
     /** Untuk titik merah di lonceng Beranda: perubahan status setelah waktu ini dianggap baru. */
     val lastSeenStatusAt: Flow<Long> = context.dataStore.data.map { it[Keys.lastSeenStatus] ?: 0L }
 
-    suspend fun markStatusSeen(now: Long = System.currentTimeMillis()) = context.dataStore.edit { it[Keys.lastSeenStatus] = now }
+    suspend fun markStatusSeen(now: Long = System.currentTimeMillis()) {
+        context.dataStore.edit { it[Keys.lastSeenStatus] = now }
+    }
 
     /** Waktu peringatan terakhir yang sudah dimunculkan (null = belum pernah cek). */
     val lastAlertAt: Flow<Long?> = context.dataStore.data.map { it[Keys.lastAlertAt] }

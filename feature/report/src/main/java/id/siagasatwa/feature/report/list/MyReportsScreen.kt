@@ -1,9 +1,8 @@
 package id.siagasatwa.feature.report.list
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.lazy.itemsIndexed
-import id.siagasatwa.core.ui.component.appearIn
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,11 +10,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -25,6 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import id.siagasatwa.core.ui.component.appearIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,10 +53,11 @@ import id.siagasatwa.core.model.SyncState
 import id.siagasatwa.core.ui.component.AnimalIllustration
 import id.siagasatwa.core.ui.component.StatusArt
 import id.siagasatwa.core.ui.component.StatusIllustration
-import id.siagasatwa.core.ui.component.formatRelative
+import id.siagasatwa.core.ui.component.formatDateTime
 import id.siagasatwa.core.ui.component.toAnimal
 import id.siagasatwa.core.ui.theme.ActionPink
 import id.siagasatwa.core.ui.theme.Divider
+import id.siagasatwa.core.ui.theme.Ink
 import id.siagasatwa.core.ui.theme.InkMuted
 import id.siagasatwa.core.ui.theme.SiagaTheme
 import id.siagasatwa.core.ui.theme.SurfaceMuted
@@ -71,14 +78,63 @@ class MyReportsViewModel @Inject constructor(repository: ReportRepository, prefs
     }
 }
 
-/** Laporan Saya: warga hanya melihat laporannya sendiri; laporan sekitar khusus petugas. */
+private enum class MyReportCategory(val label: String) {
+    ALL("Semua"),
+    PENDING("Menunggu verifikasi"),
+    IN_PROGRESS("Diproses"),
+    CLOSED("Selesai"),
+    REJECTED("Tidak valid"),
+}
+
+private fun Report.matches(cat: MyReportCategory): Boolean = when (cat) {
+    MyReportCategory.ALL -> true
+    MyReportCategory.PENDING -> status == ReportStatus.SUBMITTED || status == ReportStatus.RECEIVED
+    MyReportCategory.IN_PROGRESS -> status in setOf(ReportStatus.VERIFIED, ReportStatus.HANDLED, ReportStatus.EN_ROUTE, ReportStatus.ON_SITE)
+    MyReportCategory.CLOSED -> status == ReportStatus.CLOSED
+    MyReportCategory.REJECTED -> status == ReportStatus.REJECTED
+}
+
+/** Laporan Saya: warga hanya melihat laporannya sendiri; dipisahkan & bisa difilter per kategori status. */
 @Composable
 fun MyReportsScreen(onOpen: (String) -> Unit, viewModel: MyReportsViewModel = hiltViewModel()) {
     val reports by viewModel.reports.collectAsStateWithLifecycle()
+    var selectedCategory by remember { mutableStateOf(MyReportCategory.ALL) }
+    val filtered = reports.filter { it.matches(selectedCategory) }
+    val sections = remember(reports) {
+        listOf(
+            MyReportCategory.PENDING,
+            MyReportCategory.IN_PROGRESS,
+            MyReportCategory.CLOSED,
+            MyReportCategory.REJECTED,
+        ).mapNotNull { cat ->
+            val list = reports.filter { it.matches(cat) }
+            if (list.isEmpty()) null else cat to list
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
-            Text("Laporan Saya", style = MaterialTheme.typography.headlineMedium)
-            Text("Hanya kamu dan petugas yang bisa melihat laporan ini", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column {
+                Text("Laporan Saya", style = MaterialTheme.typography.headlineMedium)
+                Text("Hanya kamu dan petugas yang bisa melihat laporan ini", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MyReportCategory.entries.forEach { cat ->
+                    val on = cat == selectedCategory
+                    val count = if (cat == MyReportCategory.ALL) reports.size else reports.count { it.matches(cat) }
+                    Text(
+                        "${cat.label} ($count)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (on) Color.White else Ink,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (on) ActionPink else SurfaceMuted)
+                            .clickable(role = Role.Tab) { selectedCategory = cat }
+                            .heightIn(min = 36.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
         }
         HorizontalDivider(color = Divider)
         LazyColumn(
@@ -103,9 +159,33 @@ fun MyReportsScreen(onOpen: (String) -> Unit, viewModel: MyReportsViewModel = hi
                         Text("Belum ada laporan. Tekan tombol + untuk melapor.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
                     }
                 }
-            }
-            itemsIndexed(reports, key = { _, r -> r.id }) { i, r ->
-                Box(Modifier.animateItem().appearIn(i)) { ReportRow(r) { onOpen(r.id) } }
+            } else if (selectedCategory == MyReportCategory.ALL) {
+                sections.forEach { (cat, list) ->
+                    item(key = "header-${cat.name}") {
+                        Text(
+                            "${cat.label} (${list.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Ink,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    itemsIndexed(list, key = { _, r -> r.id }) { i, r ->
+                        Box(Modifier.animateItem().appearIn(i)) { ReportRow(r) { onOpen(r.id) } }
+                    }
+                }
+            } else if (filtered.isEmpty()) {
+                item {
+                    Text(
+                        "Belum ada laporan di kategori ${selectedCategory.label.lowercase()}.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InkMuted,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                }
+            } else {
+                itemsIndexed(filtered, key = { _, r -> r.id }) { i, r ->
+                    Box(Modifier.animateItem().appearIn(i)) { ReportRow(r) { onOpen(r.id) } }
+                }
             }
         }
     }
@@ -143,7 +223,7 @@ fun ReportRow(r: Report, onClick: () -> Unit) {
                 r.status == ReportStatus.CLOSED && !r.resolutionOutcome.isNullOrBlank() -> r.resolutionOutcome!!.lowercase()
                 else -> r.displayCode
             }
-            Text("${formatRelative(r.occurredAtMillis)} · $detail", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text("${formatDateTime(r.occurredAtMillis)} · $detail", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
     }
 }

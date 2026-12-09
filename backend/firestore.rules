@@ -26,8 +26,7 @@ service cloud.firestore {
       // Petugas bebas mengubah keputusan/penugasan; Tim Lapangan hanya boleh update progres penanganan.
       allow update: if isPetugas()
                     || (isAssignedTeam()
-                        && request.resource.data.diff(resource.data).affectedKeys()
-                           .hasOnly(["status", "statusUpdatedAt", "enRouteAt", "arrivedAt", "resolvedAt", "resolutionOutcome", "resolutionNote", "resolutionPhotoBase64"])
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "statusUpdatedAt", "enRouteAt", "arrivedAt", "resolvedAt", "resolutionOutcome", "resolutionNote", "resolutionPhotoBase64"])
                         && request.resource.data.status in ["EN_ROUTE", "ON_SITE", "CLOSED"]);
       allow delete: if false;
     }
@@ -50,14 +49,18 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Daftar petugas: hanya admin (console) yang menulis; akun hanya bisa membaca miliknya sendiri.
+    // Daftar petugas: admin membuat dokumen officers/{uid}; petugas boleh melengkapi/edit profil & lokasi GPS sendiri;
+    // warga yang login boleh membaca daftar petugas untuk menelepon petugas terdekat saat SOS.
     match /officers/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
-      allow write: if false;
+      allow read: if signedIn();
+      allow update: if signedIn()
+                    && request.auth.uid == uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "email", "phone", "domicile", "lat", "lng", "locationLabel", "locationUpdatedAt", "updatedAt"]);
+      allow create, delete: if false;
     }
 
     // Tim respons yang dikelola petugas di tab Akun Petugas.
-    // Tim Lapangan boleh memperbarui posisi GPS miliknya sendiri agar jarak & ETA otomatis akurat.
+    // Tim Lapangan boleh memperbarui identitas & posisi GPS miliknya sendiri agar jarak & ETA otomatis akurat.
     match /teams/{id} {
       allow read: if signedIn();
       allow create, delete: if isPetugas();
@@ -65,8 +68,7 @@ service cloud.firestore {
                     || (signedIn()
                         && request.auth.token.email != null
                         && resource.data.accountEmail == request.auth.token.email
-                        && request.resource.data.diff(resource.data).affectedKeys()
-                           .hasOnly(["lat", "lng", "locationLabel", "locationUpdatedAt"]));
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["label", "code", "phone", "domicile", "lat", "lng", "locationLabel", "locationUpdatedAt"]));
     }
 
     // Profil milik sendiri. Kolom "role" hanya diubah server (claimOfficer).

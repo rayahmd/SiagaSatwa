@@ -69,6 +69,7 @@ import id.siagasatwa.core.ui.component.RiskBadge
 import id.siagasatwa.core.ui.component.TagChip
 import id.siagasatwa.core.ui.component.formatClock
 import id.siagasatwa.core.ui.component.formatCoord
+import id.siagasatwa.core.ui.component.formatDateTime
 import id.siagasatwa.core.ui.component.formatRelative
 import id.siagasatwa.core.ui.component.riskColor
 import id.siagasatwa.core.ui.component.toAnimal
@@ -132,7 +133,7 @@ fun OfficerDetailScreen(
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         RiskBadge(r.riskLevel)
-                        Text("${formatRelative(r.occurredAtMillis)} · ${r.displayCode}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                        Text("${formatDateTime(r.occurredAtMillis)} · ${r.displayCode}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     }
                     Text(r.title, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -179,7 +180,7 @@ fun OfficerDetailScreen(
                         }
                     }
                     Text(
-                        if (decidable) "Saran AI / input pelapor. Pilih spesies final sebelum verifikasi." else "Spesies final: ${r.speciesVerified ?: r.speciesName ?: "tidak teridentifikasi"}",
+                        if (decidable) "Pilih spesies final sebelum verifikasi." else "Spesies final: ${r.speciesVerified ?: r.speciesName ?: "tidak teridentifikasi"}",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = InkMuted,
                     )
                     SectionTitle("Lokasi & alamat")
@@ -249,14 +250,14 @@ fun OfficerDetailScreen(
                     SectionTitle("Catatan pelapor")
                     Text(r.description.ifBlank { "Pelapor tidak menulis catatan." }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF4D4D48))
                     Text(
-                        listOf(
+                        listOfNotNull(
                             when (r.descriptionSource) {
                                 DescriptionSource.AI_DRAFT -> "Draf AI"
                                 DescriptionSource.AI_DRAFT_EDITED -> "Draf AI, disunting pelapor"
                                 DescriptionSource.MANUAL -> "Ditulis pelapor"
                             },
                             r.reporterName ?: "Pelapor anonim",
-                            "${r.confirmationsCount} relawan desa mengonfirmasi",
+                            r.confirmationsCount.takeIf { it > 0 }?.let { "$it relawan desa mengonfirmasi" },
                         ).joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = InkMuted,
                     )

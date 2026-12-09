@@ -4,7 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.util.Log
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -156,14 +156,14 @@ class OfficerNavigationTest {
         waitText("Inbox Petugas")
 
         // 4. Inbox → Detail laporan → tombol Kembali ke inbox
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Mamalia Besar", substring = true))
+        compose.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Mamalia Besar", substring = true))
         click("Mamalia Besar", substring = true)
         waitText("Bukti & identifikasi")
         compose.onAllNodesWithContentDescription("Kembali ke inbox").onFirst().performClick()
         waitText("Inbox Petugas")
 
         // 5. Inbox → Detail laporan → Buka di peta → Inbox (bottom bar)
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Mamalia Besar", substring = true))
+        compose.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Mamalia Besar", substring = true))
         click("Mamalia Besar", substring = true)
         waitText("Bukti & identifikasi")
         click("Buka di peta")

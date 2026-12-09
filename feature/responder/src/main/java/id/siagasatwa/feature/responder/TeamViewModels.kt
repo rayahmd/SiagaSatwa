@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import id.siagasatwa.core.data.auth.AuthRepository
+import id.siagasatwa.core.data.auth.AuthResult
+import id.siagasatwa.core.data.local.UserPreferences
 import id.siagasatwa.core.data.repository.ReportRepository
 import id.siagasatwa.core.data.repository.TeamRepository
 import id.siagasatwa.core.location.AddressResolver
@@ -61,6 +63,7 @@ class TeamTasksViewModel @Inject constructor(
     private val teamRepository: TeamRepository,
     private val location: LocationProvider,
     private val addressResolver: AddressResolver,
+    private val prefs: UserPreferences,
 ) : ViewModel() {
     val user = auth.currentUser.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -73,12 +76,19 @@ class TeamTasksViewModel @Inject constructor(
         if (t == null) flowOf(emptyList()) else repository.observeTeamTasks(t.id)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Jumlah tugas baru/update yang belum dilihat pada lonceng notifikasi tim. */
+    val unseenCount: StateFlow<Int> = combine(tasks, prefs.lastSeenStatusAt) { list, seen ->
+        list.count { it.status == ReportStatus.HANDLED && it.updatedAtMillis > seen }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
     init {
         refresh()
     }
+
+    fun markNotificationsSeen() = viewModelScope.launch { prefs.markStatusSeen() }
 
     fun refresh() = viewModelScope.launch {
         _refreshing.value = true
@@ -226,10 +236,60 @@ class TeamAccountViewModel @Inject constructor(
     private val _updatingLocation = MutableStateFlow(false)
     val updatingLocation: StateFlow<Boolean> = _updatingLocation.asStateFlow()
 
+    private val _savingProfile = MutableStateFlow(false)
+    val savingProfile: StateFlow<Boolean> = _savingProfile.asStateFlow()
+
+    private val _saveError = MutableStateFlow<String?>(null)
+    val saveError: StateFlow<String?> = _saveError.asStateFlow()
+
     init {
         viewModelScope.launch {
             runCatching { teamRepository.refresh() }
             auth.currentUser.first()?.email?.takeIf { it.isNotBlank() }?.let { repository.refreshTeamTasks(it) }
+        }
+    }
+
+    fun clearError() { _saveError.value = null }
+
+    fun saveAccount(
+        label: String,
+        code: String,
+        phone: String,
+        domicile: String,
+        onSaved: () -> Unit,
+    ) = viewModelScope.launch {
+        val cleanLabel = label.trim()
+        if (cleanLabel.isBlank()) {
+            _saveError.value = "Nama tim wajib diisi."
+            return@launch
+        }
+        _savingProfile.value = true
+        _saveError.value = null
+        val currentTeam = team.value
+        if (currentTeam != null) {
+            teamRepository.updateTeamIdentity(
+                teamId = currentTeam.id,
+                label = cleanLabel,
+                code = code,
+                phone = phone,
+                domicile = domicile,
+            )
+        }
+        val currentUser = user.value
+        val result = if (currentUser != null) {
+            auth.updateProfile(
+                name = cleanLabel,
+                email = currentUser.email,
+                phone = phone.trim(),
+                domicile = domicile.trim(),
+            )
+        } else {
+            null
+        }
+        _savingProfile.value = false
+        when (result) {
+            is AuthResult.Error -> _saveError.value = result.message
+            else -> onSaved()
         }
     }
 

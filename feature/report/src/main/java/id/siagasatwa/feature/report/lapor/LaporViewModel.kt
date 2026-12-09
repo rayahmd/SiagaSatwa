@@ -3,20 +3,30 @@ package id.siagasatwa.feature.report.lapor
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import id.siagasatwa.core.location.AddressResolver
 import id.siagasatwa.core.model.AnimalGroup
 import id.siagasatwa.core.model.EventType
 import id.siagasatwa.core.model.RiskLevel
 import id.siagasatwa.feature.report.flow.ReportFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class LaporViewModel @Inject constructor(private val flow: ReportFlow) : ViewModel() {
+class LaporViewModel @Inject constructor(
+    private val flow: ReportFlow,
+    private val addressResolver: AddressResolver,
+) : ViewModel() {
     val draft = flow.draft
     val location = flow.location
     val aiNotice = flow.aiNotice
+
+    private val _address = MutableStateFlow<String?>(null)
+    /** Alamat jalan/desa/kecamatan hasil reverse-geocoding dari koordinat GPS atau Bidik Satwa. */
+    val address = _address.asStateFlow()
 
     private val _submitting = MutableStateFlow(false)
     val submitting = _submitting.asStateFlow()
@@ -26,6 +36,20 @@ class LaporViewModel @Inject constructor(private val flow: ReportFlow) : ViewMod
 
     init {
         flow.refreshLocation()
+        viewModelScope.launch {
+            combine(location, draft) { loc, d ->
+                val targetLat = d.aim?.animalLat ?: loc?.lat
+                val targetLng = d.aim?.animalLng ?: loc?.lng
+                val isDemo = d.aim == null && loc?.isDemo == true
+                if (targetLat != null && targetLng != null && !isDemo) targetLat to targetLng else null
+            }.distinctUntilChanged().collect { coords ->
+                if (coords == null) {
+                    _address.value = null
+                } else {
+                    _address.value = addressResolver.resolve(coords.first, coords.second)
+                }
+            }
+        }
     }
 
     fun setEvent(e: EventType) = flow.update { it.copy(eventType = e) }

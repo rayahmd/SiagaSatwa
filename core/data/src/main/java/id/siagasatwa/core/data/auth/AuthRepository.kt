@@ -10,6 +10,7 @@ import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.functions.FirebaseFunctions
@@ -55,6 +56,8 @@ interface AuthRepository {
     suspend fun claimOfficer(code: String): AuthResult
     /** Sinkronkan ulang role (Petugas / Tim Lapangan / Warga) dari Firestore saat aplikasi dibuka. */
     suspend fun refreshCurrentUserRole()
+    /** Buat akun login Tim Lapangan (email + kata sandi) tanpa mengeluarkan sesi Petugas saat ini. */
+    suspend fun provisionTeamAccount(teamName: String, email: String, password: String, teamId: String): String?
     suspend fun logout()
 }
 
@@ -164,10 +167,21 @@ class DefaultAuthRepository @Inject constructor(
                 user.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(updated.name).build()).await()
                 // Ganti email butuh konfirmasi lewat tautan; email lama tetap aktif sampai dikonfirmasi.
                 if (mail != current.email) user.verifyBeforeUpdateEmail(mail).await()
-                FirebaseFirestore.getInstance().collection("users").document(user.uid).set(
-                    mapOf("name" to updated.name, "phone" to updated.phone, "domicile" to updated.domicile),
-                    SetOptions.merge(),
-                ).await()
+                val db = FirebaseFirestore.getInstance()
+                val profileFields = mapOf(
+                    "name" to updated.name,
+                    "email" to current.email,
+                    "phone" to updated.phone,
+                    "domicile" to updated.domicile,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                db.collection("users").document(user.uid).set(profileFields, SetOptions.merge()).await()
+                if (updated.role == UserRole.PETUGAS) {
+                    // Cocokkan profil petugas ke dokumen officers/{uid} (hanya update jika dokumen ada).
+                    runCatching {
+                        db.collection("officers").document(user.uid).update(profileFields).await()
+                    }
+                }
                 val stored = updated.copy(email = current.email)
                 users.upsert(stored)
                 stored.toModel()
@@ -242,6 +256,66 @@ class DefaultAuthRepository @Inject constructor(
         }
     }
 
+    override suspend fun provisionTeamAccount(
+        teamName: String,
+        email: String,
+        password: String,
+        teamId: String,
+    ): String? {
+        AuthValidation.email(email)?.let { return it }
+        AuthValidation.password(password)?.let { return it }
+        val mail = AuthValidation.normalizeEmail(email)
+        val cleanName = teamName.trim().ifBlank { "Tim Lapangan" }
+        val fb = firebase
+        if (fb != null) {
+            return try {
+                val defaultApp = FirebaseApp.getInstance()
+                val helperApp = FirebaseApp.getApps(context).firstOrNull { it.name == TEAM_PROVISIONER_APP }
+                    ?: FirebaseApp.initializeApp(context, defaultApp.options, TEAM_PROVISIONER_APP)
+                val secondaryAuth = FirebaseAuth.getInstance(helperApp)
+                try {
+                    val created = secondaryAuth.createUserWithEmailAndPassword(mail, password).await().user
+                    if (created != null) {
+                        runCatching {
+                            created.updateProfile(
+                                UserProfileChangeRequest.Builder().setDisplayName(cleanName).build(),
+                            ).await()
+                        }
+                    }
+                } finally {
+                    secondaryAuth.signOut()
+                }
+                null
+            } catch (_: FirebaseAuthUserCollisionException) {
+                // Email sudah terdaftar di Firebase Auth; tetap terhubung ke tim saat login.
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.localizedMessage ?: "Gagal membuat akun login tim."
+            }
+        }
+        if (users.findByEmail(mail) == null) {
+            val salt = PasswordHasher.newSalt()
+            users.insert(
+                UserEntity(
+                    id = UUID.randomUUID().toString(),
+                    name = cleanName,
+                    email = mail,
+                    phone = "",
+                    domicile = "",
+                    passwordHash = PasswordHasher.hash(password, salt),
+                    salt = salt,
+                    role = UserRole.TIM,
+                    provider = AuthProvider.EMAIL,
+                    createdAt = System.currentTimeMillis(),
+                    teamId = teamId,
+                ),
+            )
+        }
+        return null
+    }
+
     override suspend fun logout() {
         firebase?.signOut()
         prefs.setCurrentUser(null)
@@ -273,15 +347,31 @@ class DefaultAuthRepository @Inject constructor(
         val db = FirebaseFirestore.getInstance()
         val doc = runCatching { db.collection("users").document(user.uid).get().await() }.getOrNull()
         val officer = isOfficer(user)
+        val officerDoc = if (officer) {
+            runCatching { db.collection("officers").document(user.uid).get().await() }.getOrNull()
+        } else null
         val email = user.email ?: users.get(user.uid)?.email ?: ""
         val matchedTeam = if (!officer && email.isNotBlank()) teamRepository.findTeamByEmail(email) else null
         val existing = users.get(user.uid)
         val entity = UserEntity(
             id = user.uid,
-            name = doc?.getString("name") ?: existing?.name ?: fallbackName,
+            name = officerDoc?.getString("name")?.takeIf { it.isNotBlank() }
+                ?: doc?.getString("name")?.takeIf { it.isNotBlank() }
+                ?: existing?.name
+                ?: fallbackName,
             email = email,
-            phone = phone ?: doc?.getString("phone") ?: existing?.phone ?: "",
-            domicile = domicile ?: doc?.getString("domicile") ?: existing?.domicile ?: "",
+            phone = phone
+                ?: officerDoc?.getString("phone")?.takeIf { it.isNotBlank() }
+                ?: doc?.getString("phone")
+                ?: matchedTeam?.phone
+                ?: existing?.phone
+                ?: "",
+            domicile = domicile
+                ?: officerDoc?.getString("domicile")?.takeIf { it.isNotBlank() }
+                ?: doc?.getString("domicile")
+                ?: matchedTeam?.domicile
+                ?: existing?.domicile
+                ?: "",
             passwordHash = null,
             salt = null,
             role = when {
@@ -295,12 +385,22 @@ class DefaultAuthRepository @Inject constructor(
         )
         users.findByEmail(entity.email)?.takeIf { it.id != entity.id }?.let { users.upsert(it.copy(email = "${it.id}@lama.local")) }
         users.upsert(entity)
+        val baseProfile = mapOf(
+            "name" to entity.name,
+            "email" to entity.email,
+            "phone" to entity.phone,
+            "domicile" to entity.domicile,
+            "updatedAt" to FieldValue.serverTimestamp(),
+        )
         if (writeProfile || doc?.exists() != true) {
             runCatching {
-                db.collection("users").document(user.uid).set(
-                    mapOf("name" to entity.name, "email" to entity.email, "phone" to entity.phone, "domicile" to entity.domicile),
-                    SetOptions.merge(),
-                ).await()
+                db.collection("users").document(user.uid).set(baseProfile, SetOptions.merge()).await()
+            }
+        }
+        if (officer && officerDoc?.exists() == true) {
+            // Pastikan field profil di officers/{uid} selalu cocok dengan Akun Petugas di aplikasi.
+            runCatching {
+                db.collection("officers").document(user.uid).update(baseProfile).await()
             }
         }
         // Token FCM untuk notifikasi status laporan & peringatan sekitar.
@@ -331,6 +431,7 @@ class DefaultAuthRepository @Inject constructor(
 
     companion object {
         const val ALERT_TOPIC = "alerts-lampung-braja-selebah"
+        private const val TEAM_PROVISIONER_APP = "siaga-team-provisioner"
         const val GOOGLE_NEEDS_FIREBASE =
             "Login Google aktif setelah Firebase dipasang (app/google-services.json). Untuk sekarang pakai email."
     }

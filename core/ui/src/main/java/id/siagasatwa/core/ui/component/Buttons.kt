@@ -79,3 +79,25 @@ fun DarkPillButton(
         content = content,
     )
 }
+
+/** Tombol aksi destruktif/penting (mis. keluar akun) berwarna merah mencolok. */
+@Composable
+fun DangerPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Button(
+        onClick = onClick,
+        modifier = modifier.defaultMinSize(minHeight = 50.dp).pressScale(interaction),
+        interactionSource = interaction,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = androidx.compose.ui.graphics.Color(0xFFC83E2B),
+            contentColor = androidx.compose.ui.graphics.Color.White,
+        ),
+    ) {
+        Text(text, style = MaterialTheme.typography.labelMedium)
+    }
+}

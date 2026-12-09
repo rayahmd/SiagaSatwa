@@ -78,6 +78,7 @@ import id.siagasatwa.core.ui.component.RiskBadge
 import id.siagasatwa.core.ui.component.TagChip
 import id.siagasatwa.core.ui.component.formatClock
 import id.siagasatwa.core.ui.component.formatCoord
+import id.siagasatwa.core.ui.component.formatDateTime
 import id.siagasatwa.core.ui.component.formatRelative
 import id.siagasatwa.core.ui.component.toAnimal
 import id.siagasatwa.core.ui.theme.ActionPink
@@ -133,7 +134,7 @@ fun TeamTaskDetailScreen(
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         RiskBadge(r.riskLevel)
-                        Text("${formatRelative(r.occurredAtMillis)} · ${r.displayCode}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                        Text(formatDateTime(r.occurredAtMillis), style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     }
                     Text(r.title, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -450,7 +451,7 @@ private fun CompleteTaskDialog(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Selesaikan tugas $reportCode", style = MaterialTheme.typography.titleLarge, color = Ink)
+                Text("Selesaikan tugas", style = MaterialTheme.typography.titleLarge, color = Ink)
                 Text("Pilih hasil penanganan di lapangan:", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                 Column(Modifier.selectableGroup()) {
                     ResolutionOutcomes.forEach { opt ->

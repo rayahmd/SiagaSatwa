@@ -70,42 +70,45 @@ class FirestoreReportRemote(
         // Paket gratis (Spark) tanpa Cloud Storage: simpan thumbnail foto terkompresi (≤ ~180 KB)
         // langsung di dokumen Firestore agar foto bukti tetap sinkron dari pelapor ke petugas.
         val photoBase64 = report.mediaPaths.firstOrNull()?.let(::encodeThumbnailBase64)
-        val doc = mapOf(
-            "displayCode" to report.displayCode,
-            "reporterUid" to uid,
-            "eventType" to report.eventType.name,
-            "animalGroup" to report.animalGroup?.name,
-            "speciesAi" to report.speciesAi.map {
-                mapOf("species" to it.species, "scientificName" to it.scientificName, "confidence" to it.confidence, "isProtected" to it.isProtected, "isManual" to it.isManual)
-            },
-            "count" to report.count,
-            "occurredAt" to report.occurredAtMillis,
-            "reporterLat" to report.reporterLat,
-            "reporterLng" to report.reporterLng,
-            "gpsAccuracyM" to report.gpsAccuracyM,
-            "azimuthTrueDeg" to report.azimuthTrueDeg,
-            "headingAccuracy" to report.headingAccuracy?.name,
-            "pitchDeg" to report.pitchDeg,
-            "rollDeg" to report.rollDeg,
-            "estimatedDistanceM" to report.estimatedDistanceM,
-            "distanceMethod" to report.distanceMethod.name,
-            "animalLat" to report.animalLat,
-            "animalLng" to report.animalLng,
-            "uncertaintyM" to report.uncertaintyM,
-            "media" to mediaUrls,
-            "photoBase64" to photoBase64,
-            "description" to report.description,
-            "descriptionSource" to report.descriptionSource.name,
-            "userUrgency" to report.userUrgency.name,
-            "riskLevel" to report.riskLevel.name,
-            "riskReason" to report.riskReason,
-            "status" to ReportStatus.RECEIVED.name,
-            "confirmationsCount" to 0,
-            "locationLabel" to report.locationLabel,
-            "reporterName" to report.reporterName,
-            "reporterPhone" to report.reporterPhone,
-            "receivedAt" to FieldValue.serverTimestamp(),
-        )
+        val doc = buildMap<String, Any?> {
+            put("displayCode", report.displayCode)
+            put("reporterUid", uid)
+            put("eventType", report.eventType.name)
+            put("animalGroup", report.animalGroup?.name)
+            put(
+                "speciesAi",
+                report.speciesAi.map {
+                    mapOf("species" to it.species, "scientificName" to it.scientificName, "confidence" to it.confidence, "isProtected" to it.isProtected, "isManual" to it.isManual)
+                },
+            )
+            put("count", report.count)
+            put("occurredAt", report.occurredAtMillis)
+            put("reporterLat", report.reporterLat)
+            put("reporterLng", report.reporterLng)
+            put("gpsAccuracyM", report.gpsAccuracyM)
+            report.azimuthTrueDeg?.let { put("azimuthTrueDeg", it) }
+            report.headingAccuracy?.let { put("headingAccuracy", it.name) }
+            report.pitchDeg?.let { put("pitchDeg", it) }
+            report.rollDeg?.let { put("rollDeg", it) }
+            report.estimatedDistanceM?.let { put("estimatedDistanceM", it) }
+            put("distanceMethod", report.distanceMethod.name)
+            report.animalLat?.let { put("animalLat", it) }
+            report.animalLng?.let { put("animalLng", it) }
+            report.uncertaintyM?.let { put("uncertaintyM", it) }
+            if (mediaUrls.isNotEmpty()) put("media", mediaUrls)
+            if (!photoBase64.isNullOrBlank()) put("photoBase64", photoBase64)
+            put("description", report.description)
+            put("descriptionSource", report.descriptionSource.name)
+            put("userUrgency", report.userUrgency.name)
+            put("riskLevel", report.riskLevel.name)
+            put("riskReason", report.riskReason)
+            put("status", ReportStatus.RECEIVED.name)
+            put("locationLabel", report.locationLabel)
+            report.reporterName?.let { put("reporterName", it) }
+            report.reporterPhone?.let { put("reporterPhone", it) }
+            put("receivedAt", FieldValue.serverTimestamp())
+            put("statusUpdatedAt", FieldValue.serverTimestamp())
+        }
         firestore.collection("reports").document(report.id).set(doc, SetOptions.merge()).await()
         return ReportStatus.RECEIVED
     }
@@ -147,6 +150,16 @@ class FirestoreReportRemote(
     override suspend fun resolveSos(id: String) {
         uid()
         firestore.collection("sos_events").document(id).update(mapOf("resolved" to true)).await()
+    }
+
+    override suspend fun deleteReport(id: String) {
+        uid()
+        firestore.collection("reports").document(id).delete().await()
+    }
+
+    override suspend fun deleteSos(id: String) {
+        uid()
+        firestore.collection("sos_events").document(id).delete().await()
     }
 
     override suspend fun sendAlert(reportId: String, title: String, body: String) {

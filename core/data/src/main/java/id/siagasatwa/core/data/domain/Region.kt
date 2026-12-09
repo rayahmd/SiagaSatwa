@@ -20,10 +20,6 @@ object Regions {
         name = "Indonesia",
         settlementLat = -2.5489,
         settlementLng = 118.0149,
-        contacts = listOf(
-            // Nomor sengaja kosong: isi nomor resmi sebelum uji lapangan.
-            EmergencyContact("Tim Respon Desa", null),
-            EmergencyContact("Balai KSDA", null),
-        ),
+        contacts = emptyList(),
     )
 }

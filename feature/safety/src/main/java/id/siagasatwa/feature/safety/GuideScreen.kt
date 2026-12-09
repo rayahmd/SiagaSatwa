@@ -104,11 +104,6 @@ fun GuideScreen(onOpenSos: () -> Unit, initialTab: Int = 0) {
                 }
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
             }
-            Text(
-                "Panduan ini tersedia offline. Sumber: SOP mitigasi konflik yang direview mitra konservasi.",
-                style = MaterialTheme.typography.bodySmall,
-                color = InkMuted,
-            )
         }
     }
 }

@@ -95,6 +95,7 @@ fun LaporScreen(
 ) {
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val location by viewModel.location.collectAsStateWithLifecycle()
+    val address by viewModel.address.collectAsStateWithLifecycle()
     val aiNotice by viewModel.aiNotice.collectAsStateWithLifecycle()
     val submitting by viewModel.submitting.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -116,19 +117,6 @@ fun LaporScreen(
                 ) {
                     BackButton(onBack)
                     Text("Lapor Cepat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    val (label, ok) = when {
-                        location == null -> "Mencari GPS…" to false
-                        location!!.isDemo -> "Lokasi demo" to false
-                        else -> "GPS · ±${location!!.accuracyM?.roundToInt() ?: "?"} m" to true
-                    }
-                    Row(
-                        Modifier.background(TintLime, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Box(Modifier.size(7.dp).background(if (ok) SiagaTheme.status.observasi else SiagaTheme.status.waspada, CircleShape))
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = SiagaTheme.status.observasiText)
-                    }
                 }
                 HorizontalDivider(color = Divider)
             }
@@ -169,7 +157,7 @@ fun LaporScreen(
             }
             UrgencySection(draft, viewModel::setUrgency)
             CountSection(draft.count, viewModel::changeCount)
-            LocationSection(location, draft, onOpenBidik)
+            LocationSection(location, address, draft, onOpenBidik)
             NoteSection(draft, viewModel::setDescription)
             Spacer(Modifier.height(8.dp))
         }
@@ -220,7 +208,6 @@ private fun EvidenceSection(
         SectionTitle("Bukti", "(opsional)")
         if (draft.photoPath == null) {
             MediaTile("Ambil foto", Icons.Rounded.PhotoCamera, highlighted = true, onClick = onCamera, modifier = Modifier.fillMaxWidth())
-            Text("Laporan tanpa foto tetap diproses sama pentingnya.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         } else {
             Row(
                 Modifier.fillMaxWidth().background(TintLime, RoundedCornerShape(22.dp)).padding(10.dp),
@@ -415,21 +402,33 @@ private fun CountSection(count: Int, onChange: (Int) -> Unit) {
 }
 
 @Composable
-private fun LocationSection(location: GeoPoint?, draft: ReportDraft, onBidik: () -> Unit) {
+private fun LocationSection(location: GeoPoint?, address: String?, draft: ReportDraft, onBidik: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle("Lokasi")
         Column(
             Modifier.fillMaxWidth().background(SurfaceMuted, RoundedCornerShape(22.dp)).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Rounded.Place, contentDescription = null)
-                Column {
-                    Text(
-                        location?.let { "${formatCoord(it.lat)}, ${formatCoord(it.lng)}" } ?: "Mencari lokasi…",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text("Posisimu" + if (location?.isDemo == true) " (lokasi demo)" else "", style = MaterialTheme.typography.bodySmall, color = InkSubtle)
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Rounded.Place, contentDescription = null, modifier = Modifier.padding(top = 2.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val primaryText = when {
+                        !address.isNullOrBlank() -> address
+                        location == null -> "Mencari lokasi…"
+                        location.isDemo -> "Lokasi demo"
+                        else -> "${formatCoord(location.lat)}, ${formatCoord(location.lng)}"
+                    }
+                    Text(primaryText, style = MaterialTheme.typography.titleSmall)
+                    if (location != null) {
+                        val targetLat = draft.aim?.animalLat ?: location.lat
+                        val targetLng = draft.aim?.animalLng ?: location.lng
+                        val coordText = "${formatCoord(targetLat)}, ${formatCoord(targetLng)}"
+                        Text(
+                            if (!address.isNullOrBlank()) coordText else "Posisimu · $coordText",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSubtle,
+                        )
+                    }
                 }
             }
             draft.aim?.let { aim ->

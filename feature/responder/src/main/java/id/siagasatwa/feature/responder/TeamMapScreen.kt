@@ -42,7 +42,7 @@ import id.siagasatwa.core.model.GeoPoint
 import id.siagasatwa.core.model.Report
 import id.siagasatwa.core.ui.component.RiskBadge
 import id.siagasatwa.core.ui.component.TagChip
-import id.siagasatwa.core.ui.component.formatRelative
+import id.siagasatwa.core.ui.component.formatDateTime
 import id.siagasatwa.core.ui.theme.ActionPink
 import id.siagasatwa.core.ui.theme.ForestGreen
 import id.siagasatwa.core.ui.theme.Ink
@@ -150,7 +150,7 @@ private fun TeamTaskSheet(
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 RiskBadge(report.riskLevel)
-                Text("${formatRelative(report.occurredAtMillis).removeSuffix(" lalu")} · ${report.displayCode}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                Text(formatDateTime(report.occurredAtMillis), style = MaterialTheme.typography.bodySmall, color = InkMuted)
             }
             Text("${report.title} — ${report.eventType.label.lowercase()}", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

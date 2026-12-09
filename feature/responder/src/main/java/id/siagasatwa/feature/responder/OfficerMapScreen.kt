@@ -50,6 +50,7 @@ import id.siagasatwa.core.model.RiskLevel
 import id.siagasatwa.core.model.SosEvent
 import id.siagasatwa.core.ui.component.RiskBadge
 import id.siagasatwa.core.ui.component.TagChip
+import id.siagasatwa.core.ui.component.formatDateTime
 import id.siagasatwa.core.ui.component.formatRelative
 import id.siagasatwa.core.ui.component.riskColor
 import id.siagasatwa.core.ui.theme.ActionPink
@@ -191,12 +192,12 @@ private fun ReportSheet(r: Report, me: GeoPoint?, onClose: () -> Unit, onOpen: (
     SheetFrame(onClose, modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             RiskBadge(r.riskLevel)
-            Text("${formatRelative(r.occurredAtMillis).removeSuffix(" lalu")} · ${r.displayCode}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text("${formatDateTime(r.occurredAtMillis)} · ${r.displayCode}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
         Text("${r.title} — ${r.eventType.label.lowercase()}", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             r.topSpecies?.let {
-                val label = if (it.isManual) "Manual: ${it.species}" else "Saran AI: ${it.species} ${(it.confidence * 100).roundToInt()}%"
+                val label = if (it.isManual) it.species else "${it.species} · ${(it.confidence * 100).roundToInt()}%"
                 TagChip(label, TintLime, SiagaTheme.status.observasiText)
             }
             TagChip(
@@ -217,7 +218,7 @@ private fun SosSheet(e: SosEvent, me: GeoPoint?, onClose: () -> Unit, onCall: ((
     SheetFrame(onClose, modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Pill("SOS", riskColor(RiskLevel.DARURAT), Color.White, dot = Color.White)
-            Text(formatRelative(e.createdAtMillis), style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text(formatDateTime(e.createdAtMillis), style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
         Text("${e.userName ?: "Warga"} meminta bantuan", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp))
         Text(

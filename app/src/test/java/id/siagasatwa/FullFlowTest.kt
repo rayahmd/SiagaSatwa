@@ -4,7 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.util.Log
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -102,9 +102,9 @@ class FullFlowTest {
 
     private fun lazyScrollClick(text: String, substring: Boolean = false) {
         compose.waitUntil(15_000) {
-            compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text, substring = substring))
+        compose.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText(text, substring = substring))
         compose.onAllNodesWithText(text, substring = substring).onFirst().performClick()
     }
 
